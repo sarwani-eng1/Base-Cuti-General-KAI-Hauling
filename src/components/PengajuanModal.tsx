@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X, AlertTriangle, CheckCircle2, RotateCcw, Trash2 } from 'lucide-react';
+import { X, AlertTriangle, CheckCircle2, RotateCcw, Trash2, Plane, Car } from 'lucide-react';
 import {
   DEFAULT_SARANA_LEG,
   LABEL_PERINGATAN,
@@ -30,6 +30,13 @@ interface Props {
 
 const JENIS_OPTIONS: JenisCutiItem[] = ['Periodik', 'Tahunan', 'Ijin Istri Melahirkan'];
 
+function buildTransportasiLabel(travel: boolean, pesawat: boolean): string {
+  if (travel && pesawat) return 'Travel + Pesawat';
+  if (travel) return 'Travel';
+  if (pesawat) return 'Pesawat';
+  return 'Mandiri';
+}
+
 export function PengajuanModal({
   open,
   onClose,
@@ -53,7 +60,9 @@ export function PengajuanModal({
   const [hariPerjalanan, setHariPerjalanan] = useState(pengaturan.hariPerjalananStandar);
   const [alasanPerubahan, setAlasanPerubahan] = useState('');
   const [lokasiTujuan, setLokasiTujuan] = useState('');
-  const [transportasi, setTransportasi] = useState('Travel + Pesawat');
+  const [gunakanTravel, setGunakanTravel] = useState(true);
+  const [gunakanPesawat, setGunakanPesawat] = useState(false);
+  const [transportasi, setTransportasi] = useState('Travel');
   const [fasilitasRumah, setFasilitasRumah] = useState<'Ya' | 'Tidak'>('Tidak');
   const [alamatSaatCuti, setAlamatSaatCuti] = useState('');
   const [telpSaatCuti, setTelpSaatCuti] = useState('');
@@ -110,7 +119,35 @@ export function PengajuanModal({
       setHariPerjalanan(Number(editingItem.hariPerjalanan) || 0);
       setAlasanPerubahan(editingItem.alasanPerubahan || '');
       setLokasiTujuan(editingItem.lokasiTujuan || '');
-      setTransportasi(editingItem.transportasi || 'Travel + Pesawat');
+      const editBerangkat = { ...DEFAULT_SARANA_LEG, ...(editingItem.saranaBerangkat || {}) };
+      const editKembali = { ...DEFAULT_SARANA_LEG, ...(editingItem.saranaKembali || {}) };
+      const transLower = (editingItem.transportasi || '').toLowerCase();
+      const hasPesawatData = Boolean(
+        editBerangkat.pesawatTanggal ||
+          editBerangkat.pesawatPukul ||
+          editBerangkat.pesawatDari ||
+          editBerangkat.pesawatTujuan ||
+          editKembali.pesawatTanggal ||
+          editKembali.pesawatPukul ||
+          editKembali.pesawatDari ||
+          editKembali.pesawatTujuan
+      );
+      const hasTravelData = Boolean(
+        editBerangkat.travelTanggal ||
+          editBerangkat.travelPukul ||
+          editBerangkat.travelDari ||
+          editBerangkat.travelTujuan ||
+          editKembali.travelTanggal ||
+          editKembali.travelPukul ||
+          editKembali.travelDari ||
+          editKembali.travelTujuan
+      );
+      const initPesawat = transLower.includes('pesawat') || hasPesawatData;
+      const initTravel = transLower.includes('travel') || hasTravelData || !initPesawat;
+
+      setGunakanTravel(initTravel);
+      setGunakanPesawat(initPesawat);
+      setTransportasi(editingItem.transportasi || buildTransportasiLabel(initTravel, initPesawat));
       setFasilitasRumah(editingItem.fasilitasRumah === 'Ya' ? 'Ya' : 'Tidak');
       setAlamatSaatCuti(editingItem.alamatSaatCuti || '');
       setTelpSaatCuti(editingItem.telpSaatCuti || '');
@@ -121,8 +158,8 @@ export function PengajuanModal({
       setJenisTiket(editingItem.jenisTiket || 'Sesuai POH');
       setRuteTiket(editingItem.ruteTiket || 'VV');
       setPlafonTiket(editingItem.plafonTiket || '');
-      setSaranaBerangkat({ ...DEFAULT_SARANA_LEG, ...(editingItem.saranaBerangkat || {}) });
-      setSaranaKembali({ ...DEFAULT_SARANA_LEG, ...(editingItem.saranaKembali || {}) });
+      setSaranaBerangkat(editBerangkat);
+      setSaranaKembali(editKembali);
     } else if (hydratedEditIdRef.current !== '__NEW__') {
       hydratedEditIdRef.current = '__NEW__';
       lastAutoNikRef.current = '';
@@ -142,7 +179,9 @@ export function PengajuanModal({
       setHariPerjalanan(pengaturan.hariPerjalananStandar);
       setAlasanPerubahan('');
       setLokasiTujuan('');
-      setTransportasi('Travel + Pesawat');
+      setGunakanTravel(true);
+      setGunakanPesawat(false);
+      setTransportasi('Travel');
       setFasilitasRumah('Tidak');
       setAlamatSaatCuti('');
       setTelpSaatCuti('');
@@ -156,12 +195,10 @@ export function PengajuanModal({
       setSaranaBerangkat({
         ...DEFAULT_SARANA_LEG,
         travelTanggal: tglAwal,
-        pesawatTanggal: tglAwal,
       });
       setSaranaKembali({
         ...DEFAULT_SARANA_LEG,
         travelTanggal: tglPulang,
-        pesawatTanggal: tglPulang,
       });
     }
   }, [open, editingItem, pengaturan.hakPeriodik, pengaturan.hariPerjalananStandar]);
@@ -209,27 +246,31 @@ export function PengajuanModal({
       return;
     }
     setTanggalBerangkat(tanggalMulaiCuti);
-    setSaranaBerangkat((s) =>
-      s.travelTanggal === tanggalMulaiCuti && s.pesawatTanggal === tanggalMulaiCuti
+    setSaranaBerangkat((s) => {
+      const nextTravel = gunakanTravel ? tanggalMulaiCuti : s.travelTanggal;
+      const nextPesawat = gunakanPesawat ? tanggalMulaiCuti : s.pesawatTanggal;
+      return s.travelTanggal === nextTravel && s.pesawatTanggal === nextPesawat
         ? s
         : {
             ...s,
-            travelTanggal: tanggalMulaiCuti,
-            pesawatTanggal: tanggalMulaiCuti,
-          }
-    );
+            travelTanggal: nextTravel,
+            pesawatTanggal: nextPesawat,
+          };
+    });
     if (tanggalKembaliAuto) {
-      setSaranaKembali((s) =>
-        s.travelTanggal === tanggalKembaliAuto && s.pesawatTanggal === tanggalKembaliAuto
+      setSaranaKembali((s) => {
+        const nextTravel = gunakanTravel ? tanggalKembaliAuto : s.travelTanggal;
+        const nextPesawat = gunakanPesawat ? tanggalKembaliAuto : s.pesawatTanggal;
+        return s.travelTanggal === nextTravel && s.pesawatTanggal === nextPesawat
           ? s
           : {
               ...s,
-              travelTanggal: tanggalKembaliAuto,
-              pesawatTanggal: tanggalKembaliAuto,
-            }
-      );
+              travelTanggal: nextTravel,
+              pesawatTanggal: nextPesawat,
+            };
+      });
     }
-  }, [open, tanggalMulaiCuti, tanggalKembaliAuto]);
+  }, [open, tanggalMulaiCuti, tanggalKembaliAuto, gunakanTravel, gunakanPesawat]);
 
   const pengganti = useMemo(
     () =>
@@ -287,11 +328,69 @@ export function PengajuanModal({
     );
   };
 
+  const handleToggleTravel = (checked: boolean) => {
+    setGunakanTravel(checked);
+    setTransportasi(buildTransportasiLabel(checked, gunakanPesawat));
+    if (checked) {
+      const poh = (karyawan?.poh || '').trim();
+      setSaranaBerangkat((s) => ({
+        ...s,
+        travelTanggal: s.travelTanggal || tanggalMulaiCuti,
+        travelTujuan: s.travelTujuan || poh,
+      }));
+      setSaranaKembali((s) => ({
+        ...s,
+        travelTanggal: s.travelTanggal || tanggalKembaliAuto,
+        travelDari: s.travelDari || poh,
+      }));
+    }
+  };
+
+  const handleTogglePesawat = (checked: boolean) => {
+    setGunakanPesawat(checked);
+    setTransportasi(buildTransportasiLabel(gunakanTravel, checked));
+    if (checked) {
+      const poh = (karyawan?.poh || '').trim();
+      setTanggalBerangkat((prev) => prev || tanggalMulaiCuti);
+      setSaranaBerangkat((s) => ({
+        ...s,
+        pesawatTanggal: s.pesawatTanggal || tanggalMulaiCuti,
+        pesawatTujuan: s.pesawatTujuan || poh,
+      }));
+      setSaranaKembali((s) => ({
+        ...s,
+        pesawatTanggal: s.pesawatTanggal || tanggalKembaliAuto,
+        pesawatDari: s.pesawatDari || poh,
+      }));
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nik.trim() || !tanggalMulaiCuti) return;
     setSaving(true);
     try {
+      const cleanBerangkat: SaranaLeg = {
+        travelTanggal: gunakanTravel ? saranaBerangkat.travelTanggal : '',
+        travelPukul: gunakanTravel ? saranaBerangkat.travelPukul : '',
+        travelDari: gunakanTravel ? saranaBerangkat.travelDari : '',
+        travelTujuan: gunakanTravel ? saranaBerangkat.travelTujuan : '',
+        pesawatTanggal: gunakanPesawat ? saranaBerangkat.pesawatTanggal : '',
+        pesawatPukul: gunakanPesawat ? saranaBerangkat.pesawatPukul : '',
+        pesawatDari: gunakanPesawat ? saranaBerangkat.pesawatDari : '',
+        pesawatTujuan: gunakanPesawat ? saranaBerangkat.pesawatTujuan : '',
+      };
+      const cleanKembali: SaranaLeg = {
+        travelTanggal: gunakanTravel ? saranaKembali.travelTanggal : '',
+        travelPukul: gunakanTravel ? saranaKembali.travelPukul : '',
+        travelDari: gunakanTravel ? saranaKembali.travelDari : '',
+        travelTujuan: gunakanTravel ? saranaKembali.travelTujuan : '',
+        pesawatTanggal: gunakanPesawat ? saranaKembali.pesawatTanggal : '',
+        pesawatPukul: gunakanPesawat ? saranaKembali.pesawatPukul : '',
+        pesawatDari: gunakanPesawat ? saranaKembali.pesawatDari : '',
+        pesawatTujuan: gunakanPesawat ? saranaKembali.pesawatTujuan : '',
+      };
+
       const payload: CreatePengajuanInput = {
         nik: nik.trim(),
         nikPengganti: nikPengganti.trim(),
@@ -304,19 +403,19 @@ export function PengajuanModal({
         hariPerjalanan: Number(hariPerjalanan) || 0,
         alasanPerubahan,
         lokasiTujuan: lokasiTujuan || karyawan?.poh || '',
-        transportasi,
+        transportasi: buildTransportasiLabel(gunakanTravel, gunakanPesawat) || transportasi,
         fasilitasRumah,
         alamatSaatCuti: alamatSaatCuti || formatAlamatKaryawan(karyawan),
         telpSaatCuti: telpSaatCuti || karyawan?.phone || '',
         kepentingan,
-        tanggalPemesananTiket,
+        tanggalPemesananTiket: gunakanPesawat ? tanggalPemesananTiket : '',
         tanggalBerangkat: tanggalBerangkat || tanggalMulaiCuti,
-        jurusan,
+        jurusan: gunakanPesawat ? jurusan : '',
         jenisTiket,
         ruteTiket,
-        plafonTiket,
-        saranaBerangkat,
-        saranaKembali,
+        plafonTiket: gunakanPesawat ? plafonTiket : '',
+        saranaBerangkat: cleanBerangkat,
+        saranaKembali: cleanKembali,
         sumber: editingItem?.sumber || 'manual_admin',
       };
 
@@ -338,10 +437,10 @@ export function PengajuanModal({
     setTanggalBerangkat(tanggalMulaiCuti);
     setSaranaBerangkat((s) => ({
       ...s,
-      travelTanggal: tanggalMulaiCuti,
-      pesawatTanggal: tanggalMulaiCuti,
-      travelTujuan: poh || s.travelTujuan,
-      pesawatTujuan: poh || s.pesawatTujuan,
+      travelTanggal: gunakanTravel ? tanggalMulaiCuti : s.travelTanggal,
+      pesawatTanggal: gunakanPesawat ? tanggalMulaiCuti : s.pesawatTanggal,
+      travelTujuan: gunakanTravel ? poh || s.travelTujuan : s.travelTujuan,
+      pesawatTujuan: gunakanPesawat ? poh || s.pesawatTujuan : s.pesawatTujuan,
     }));
   };
 
@@ -349,10 +448,10 @@ export function PengajuanModal({
     const poh = (karyawan?.poh || '').trim();
     setSaranaKembali((s) => ({
       ...s,
-      travelTanggal: tanggalKembaliAuto,
-      pesawatTanggal: tanggalKembaliAuto,
-      travelDari: poh || s.travelDari,
-      pesawatDari: poh || s.pesawatDari,
+      travelTanggal: gunakanTravel ? tanggalKembaliAuto : s.travelTanggal,
+      pesawatTanggal: gunakanPesawat ? tanggalKembaliAuto : s.pesawatTanggal,
+      travelDari: gunakanTravel ? poh || s.travelDari : s.travelDari,
+      pesawatDari: gunakanPesawat ? poh || s.pesawatDari : s.pesawatDari,
     }));
   };
 
@@ -583,7 +682,40 @@ export function PengajuanModal({
             </div>
             <div>
               <label className={labelCls}>Transportasi</label>
-              <input value={transportasi} onChange={(e) => setTransportasi(e.target.value)} className={fieldCls} />
+              <div className="flex items-center gap-2">
+                <label
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border cursor-pointer transition-colors whitespace-nowrap ${
+                    gunakanTravel
+                      ? 'bg-karunia-50 text-karunia-800 border-karunia-400'
+                      : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={gunakanTravel}
+                    onChange={(e) => handleToggleTravel(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-karunia-700 rounded"
+                  />
+                  <Car className="w-3.5 h-3.5 shrink-0" />
+                  Travel
+                </label>
+                <label
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border cursor-pointer transition-colors whitespace-nowrap ${
+                    gunakanPesawat
+                      ? 'bg-karunia-50 text-karunia-800 border-karunia-400'
+                      : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={gunakanPesawat}
+                    onChange={(e) => handleTogglePesawat(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-karunia-700 rounded"
+                  />
+                  <Plane className="w-3.5 h-3.5 shrink-0" />
+                  Pesawat
+                </label>
+              </div>
             </div>
             <div>
               <label className={labelCls}>Fasilitas Rumah</label>
@@ -624,189 +756,253 @@ export function PengajuanModal({
             </div>
           </div>
 
-          {/* Tiket */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
-            <div>
-              <label className={labelCls}>Tgl Pemesanan Tiket</label>
-              <input
-                type="date"
-                value={tanggalPemesananTiket}
-                onChange={(e) => setTanggalPemesananTiket(e.target.value)}
-                className={`${fieldCls} font-mono`}
-              />
+          {/* Tiket Pesawat (hanya muncul jika Pesawat dicentang) */}
+          {gunakanPesawat && (
+            <div className="space-y-3 pt-3 border-t border-slate-100">
+              <div className="flex items-center gap-2">
+                <Plane className="w-4 h-4 text-karunia-700" />
+                <h3 className="text-xs font-semibold text-slate-900">Detail Tiket Pesawat</h3>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className={labelCls}>Tgl Pemesanan Tiket</label>
+                  <input
+                    type="date"
+                    value={tanggalPemesananTiket}
+                    onChange={(e) => setTanggalPemesananTiket(e.target.value)}
+                    className={`${fieldCls} font-mono`}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Tgl Berangkat</label>
+                  <input
+                    type="date"
+                    value={tanggalBerangkat}
+                    onChange={(e) => setTanggalBerangkat(e.target.value)}
+                    className={`${fieldCls} font-mono`}
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>Jurusan / Rute</label>
+                  <input value={jurusan} onChange={(e) => setJurusan(e.target.value)} placeholder="BPN - SUB" className={fieldCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Jenis Pengajuan Tiket</label>
+                  <select
+                    value={jenisTiket}
+                    onChange={(e) => setJenisTiket(e.target.value as JenisTiket)}
+                    className={fieldCls}
+                  >
+                    <option value="Sesuai POH">Sesuai POH</option>
+                    <option value="Tidak Sesuai POH">Tidak Sesuai POH</option>
+                    <option value="Pinjaman">Pinjaman</option>
+                  </select>
+                </div>
+                <div>
+                  <label className={labelCls}>OW / VV</label>
+                  <select
+                    value={ruteTiket}
+                    onChange={(e) => setRuteTiket(e.target.value as RuteTiket)}
+                    className={fieldCls}
+                  >
+                    <option value="VV">VV (Pergi-Pulang)</option>
+                    <option value="OW">OW (Sekali Jalan)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className={labelCls}>Plafon Tiket</label>
+                  <input value={plafonTiket} onChange={(e) => setPlafonTiket(e.target.value)} placeholder="Contoh: Rp 2.500.000" className={fieldCls} />
+                </div>
+              </div>
             </div>
-            <div>
-              <label className={labelCls}>Tgl Berangkat</label>
-              <input
-                type="date"
-                value={tanggalBerangkat}
-                onChange={(e) => setTanggalBerangkat(e.target.value)}
-                className={`${fieldCls} font-mono`}
-              />
-            </div>
-            <div>
-              <label className={labelCls}>Jurusan / Rute</label>
-              <input value={jurusan} onChange={(e) => setJurusan(e.target.value)} placeholder="BPN - SUB" className={fieldCls} />
-            </div>
-            <div>
-              <label className={labelCls}>Jenis Pengajuan Tiket</label>
-              <select
-                value={jenisTiket}
-                onChange={(e) => setJenisTiket(e.target.value as JenisTiket)}
-                className={fieldCls}
-              >
-                <option value="Sesuai POH">Sesuai POH</option>
-                <option value="Tidak Sesuai POH">Tidak Sesuai POH</option>
-                <option value="Pinjaman">Pinjaman</option>
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>OW / VV</label>
-              <select
-                value={ruteTiket}
-                onChange={(e) => setRuteTiket(e.target.value as RuteTiket)}
-                className={fieldCls}
-              >
-                <option value="VV">VV (Pergi-Pulang)</option>
-                <option value="OW">OW (Sekali Jalan)</option>
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>Plafon Tiket</label>
-              <input value={plafonTiket} onChange={(e) => setPlafonTiket(e.target.value)} placeholder="Contoh: Rp 2.500.000" className={fieldCls} />
-            </div>
-          </div>
+          )}
 
           {/* Sarana Berangkat & Kembali */}
           <div className="space-y-5 pt-3 border-t border-slate-100">
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-xs font-semibold text-slate-900">Sarana Keberangkatan</h3>
-                  <p className="text-[11px] text-slate-500">
-                    Otomatis mengikuti tanggal mulai cuti ({formatIDDate(tanggalMulaiCuti)}) dan tujuan POH ({karyawan?.poh || '-'}).
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={resetSaranaBerangkatAuto}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-karunia-800 bg-karunia-50 border border-karunia-200 hover:bg-karunia-100 rounded-md"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    Sesuaikan Otomatis
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSaranaBerangkat({ ...DEFAULT_SARANA_LEG })}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-300 hover:text-red-700 hover:border-red-200 hover:bg-red-50 rounded-md"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    Kosongkan
-                  </button>
-                </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="text-xs text-slate-700">
+                <span className="font-semibold text-slate-900">Pilihan Sarana: </span>
+                <span className="font-medium text-karunia-800">
+                  {buildTransportasiLabel(gunakanTravel, gunakanPesawat)}
+                </span>
+                {!gunakanPesawat && (
+                  <span className="text-slate-500"> · Centang Pesawat untuk menampilkan jadwal pesawat berangkat &amp; kembali.</span>
+                )}
               </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div>
-                  <label className={labelCls}>Tgl Travel</label>
-                  <input type="date" value={saranaBerangkat.travelTanggal} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelTanggal: e.target.value }))} className={`${fieldCls} font-mono`} />
-                </div>
-                <div>
-                  <label className={labelCls}>Pukul Travel</label>
-                  <input placeholder="08:00" value={saranaBerangkat.travelPukul} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelPukul: e.target.value }))} className={fieldCls} />
-                </div>
-                <div>
-                  <label className={labelCls}>Travel Dari</label>
-                  <input placeholder="Site / Asal" value={saranaBerangkat.travelDari} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelDari: e.target.value }))} className={fieldCls} />
-                </div>
-                <div>
-                  <label className={labelCls}>Travel Tujuan (POH)</label>
-                  <input placeholder="Sesuai POH" value={saranaBerangkat.travelTujuan} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelTujuan: e.target.value }))} className={fieldCls} />
-                </div>
-                <div>
-                  <label className={labelCls}>Tgl Pesawat</label>
-                  <input type="date" value={saranaBerangkat.pesawatTanggal} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatTanggal: e.target.value }))} className={`${fieldCls} font-mono`} />
-                </div>
-                <div>
-                  <label className={labelCls}>Pukul Pesawat</label>
-                  <input placeholder="10:30" value={saranaBerangkat.pesawatPukul} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatPukul: e.target.value }))} className={fieldCls} />
-                </div>
-                <div>
-                  <label className={labelCls}>Pesawat Dari</label>
-                  <input placeholder="Bandara Asal" value={saranaBerangkat.pesawatDari} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatDari: e.target.value }))} className={fieldCls} />
-                </div>
-                <div>
-                  <label className={labelCls}>Pesawat Tujuan (POH)</label>
-                  <input placeholder="Sesuai POH" value={saranaBerangkat.pesawatTujuan} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatTujuan: e.target.value }))} className={fieldCls} />
-                </div>
+              <div className="flex items-center gap-3 shrink-0">
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-800 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={gunakanTravel}
+                    onChange={(e) => handleToggleTravel(e.target.checked)}
+                    className="w-4 h-4 accent-karunia-700 rounded"
+                  />
+                  Travel
+                </label>
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-800 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={gunakanPesawat}
+                    onChange={(e) => handleTogglePesawat(e.target.checked)}
+                    className="w-4 h-4 accent-karunia-700 rounded"
+                  />
+                  Pesawat
+                </label>
               </div>
             </div>
 
-            <div className="space-y-2.5 pt-2 border-t border-slate-100">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-xs font-semibold text-slate-900">Sarana Kembali</h3>
-                  <p className="text-[11px] text-slate-500">
-                    Otomatis: {formatIDDate(tanggalMulaiCuti)} + {totalHariCuti} hr ={' '}
-                    <span className="font-mono font-semibold text-slate-800">
-                      {formatIDDate(tanggalKembaliAuto)}
-                    </span>
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={resetSaranaKembaliAuto}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-karunia-800 bg-karunia-50 border border-karunia-200 hover:bg-karunia-100 rounded-md"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    Sesuaikan Otomatis
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSaranaKembali({ ...DEFAULT_SARANA_LEG })}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-300 hover:text-red-700 hover:border-red-200 hover:bg-red-50 rounded-md"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    Kosongkan
-                  </button>
-                </div>
+            {!gunakanTravel && !gunakanPesawat ? (
+              <div className="p-4 rounded-lg border border-dashed border-slate-300 text-center text-xs text-slate-500">
+                Tidak ada sarana Travel atau Pesawat yang dipilih (mandiri). Centang Travel atau Pesawat di atas untuk mengisi jadwal.
               </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div>
-                  <label className={labelCls}>Tgl Travel Kembali</label>
-                  <input type="date" value={saranaKembali.travelTanggal} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelTanggal: e.target.value }))} className={`${fieldCls} font-mono`} />
+            ) : (
+              <>
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-semibold text-slate-900">Sarana Keberangkatan</h3>
+                      <p className="text-[11px] text-slate-500">
+                        Otomatis mengikuti tanggal mulai cuti ({formatIDDate(tanggalMulaiCuti)}) dan tujuan POH ({karyawan?.poh || '-'}).
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={resetSaranaBerangkatAuto}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-karunia-800 bg-karunia-50 border border-karunia-200 hover:bg-karunia-100 rounded-md"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Sesuaikan Otomatis
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSaranaBerangkat({ ...DEFAULT_SARANA_LEG })}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-300 hover:text-red-700 hover:border-red-200 hover:bg-red-50 rounded-md"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Kosongkan
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    {gunakanTravel && (
+                      <>
+                        <div>
+                          <label className={labelCls}>Tgl Travel</label>
+                          <input type="date" value={saranaBerangkat.travelTanggal} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelTanggal: e.target.value }))} className={`${fieldCls} font-mono`} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Pukul Travel</label>
+                          <input placeholder="08:00" value={saranaBerangkat.travelPukul} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelPukul: e.target.value }))} className={fieldCls} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Travel Dari</label>
+                          <input placeholder="Site / Asal" value={saranaBerangkat.travelDari} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelDari: e.target.value }))} className={fieldCls} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Travel Tujuan (POH)</label>
+                          <input placeholder="Sesuai POH" value={saranaBerangkat.travelTujuan} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelTujuan: e.target.value }))} className={fieldCls} />
+                        </div>
+                      </>
+                    )}
+                    {gunakanPesawat && (
+                      <>
+                        <div>
+                          <label className={labelCls}>Tgl Pesawat</label>
+                          <input type="date" value={saranaBerangkat.pesawatTanggal} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatTanggal: e.target.value }))} className={`${fieldCls} font-mono`} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Pukul Pesawat</label>
+                          <input placeholder="10:30" value={saranaBerangkat.pesawatPukul} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatPukul: e.target.value }))} className={fieldCls} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Pesawat Dari</label>
+                          <input placeholder="Bandara Asal" value={saranaBerangkat.pesawatDari} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatDari: e.target.value }))} className={fieldCls} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Pesawat Tujuan (POH)</label>
+                          <input placeholder="Sesuai POH" value={saranaBerangkat.pesawatTujuan} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatTujuan: e.target.value }))} className={fieldCls} />
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div>
-                  <label className={labelCls}>Pukul Travel</label>
-                  <input placeholder="08:00" value={saranaKembali.travelPukul} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelPukul: e.target.value }))} className={fieldCls} />
+
+                <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-semibold text-slate-900">Sarana Kembali</h3>
+                      <p className="text-[11px] text-slate-500">
+                        Otomatis: {formatIDDate(tanggalMulaiCuti)} + {totalHariCuti} hr ={' '}
+                        <span className="font-mono font-semibold text-slate-800">
+                          {formatIDDate(tanggalKembaliAuto)}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={resetSaranaKembaliAuto}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-karunia-800 bg-karunia-50 border border-karunia-200 hover:bg-karunia-100 rounded-md"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Sesuaikan Otomatis
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSaranaKembali({ ...DEFAULT_SARANA_LEG })}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-300 hover:text-red-700 hover:border-red-200 hover:bg-red-50 rounded-md"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Kosongkan
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    {gunakanTravel && (
+                      <>
+                        <div>
+                          <label className={labelCls}>Tgl Travel Kembali</label>
+                          <input type="date" value={saranaKembali.travelTanggal} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelTanggal: e.target.value }))} className={`${fieldCls} font-mono`} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Pukul Travel</label>
+                          <input placeholder="08:00" value={saranaKembali.travelPukul} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelPukul: e.target.value }))} className={fieldCls} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Travel Dari (POH)</label>
+                          <input placeholder="Sesuai POH" value={saranaKembali.travelDari} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelDari: e.target.value }))} className={fieldCls} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Travel Tujuan</label>
+                          <input placeholder="Site / Tujuan" value={saranaKembali.travelTujuan} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelTujuan: e.target.value }))} className={fieldCls} />
+                        </div>
+                      </>
+                    )}
+                    {gunakanPesawat && (
+                      <>
+                        <div>
+                          <label className={labelCls}>Tgl Pesawat Kembali</label>
+                          <input type="date" value={saranaKembali.pesawatTanggal} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatTanggal: e.target.value }))} className={`${fieldCls} font-mono`} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Pukul Pesawat</label>
+                          <input placeholder="10:30" value={saranaKembali.pesawatPukul} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatPukul: e.target.value }))} className={fieldCls} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Pesawat Dari (POH)</label>
+                          <input placeholder="Sesuai POH" value={saranaKembali.pesawatDari} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatDari: e.target.value }))} className={fieldCls} />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Pesawat Tujuan</label>
+                          <input placeholder="Bandara Tujuan" value={saranaKembali.pesawatTujuan} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatTujuan: e.target.value }))} className={fieldCls} />
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div>
-                  <label className={labelCls}>Travel Dari (POH)</label>
-                  <input placeholder="Sesuai POH" value={saranaKembali.travelDari} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelDari: e.target.value }))} className={fieldCls} />
-                </div>
-                <div>
-                  <label className={labelCls}>Travel Tujuan</label>
-                  <input placeholder="Site / Tujuan" value={saranaKembali.travelTujuan} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelTujuan: e.target.value }))} className={fieldCls} />
-                </div>
-                <div>
-                  <label className={labelCls}>Tgl Pesawat Kembali</label>
-                  <input type="date" value={saranaKembali.pesawatTanggal} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatTanggal: e.target.value }))} className={`${fieldCls} font-mono`} />
-                </div>
-                <div>
-                  <label className={labelCls}>Pukul Pesawat</label>
-                  <input placeholder="10:30" value={saranaKembali.pesawatPukul} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatPukul: e.target.value }))} className={fieldCls} />
-                </div>
-                <div>
-                  <label className={labelCls}>Pesawat Dari (POH)</label>
-                  <input placeholder="Sesuai POH" value={saranaKembali.pesawatDari} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatDari: e.target.value }))} className={fieldCls} />
-                </div>
-                <div>
-                  <label className={labelCls}>Pesawat Tujuan</label>
-                  <input placeholder="Bandara Tujuan" value={saranaKembali.pesawatTujuan} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatTujuan: e.target.value }))} className={fieldCls} />
-                </div>
-              </div>
-            </div>
+              </>
+            )}
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">

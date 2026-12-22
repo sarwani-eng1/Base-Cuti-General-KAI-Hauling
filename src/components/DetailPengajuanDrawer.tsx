@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Download,
   Link2,
+  Pencil,
   Trash2,
   User,
   X,
@@ -19,6 +20,7 @@ interface Props {
   onClose: () => void;
   onApprove: (item: PengajuanCuti, note: string) => Promise<void>;
   onReject: (item: PengajuanCuti, note: string) => Promise<void>;
+  onEdit?: (item: PengajuanCuti) => void;
   onDelete: (item: PengajuanCuti) => Promise<void>;
   onPublishDownload?: (item: PengajuanCuti) => Promise<string>;
   onOpenProfil: (nik: string) => void;
@@ -31,6 +33,7 @@ export function DetailPengajuanDrawer({
   onClose,
   onApprove,
   onReject,
+  onEdit,
   onDelete,
   onPublishDownload,
   onOpenProfil,
@@ -39,6 +42,7 @@ export function DetailPengajuanDrawer({
   const [catatan, setCatatan] = useState(item?.catatanAdmin || '');
   const [busy, setBusy] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (!item) return null;
   const k = item.karyawanSnapshot || {};
@@ -180,6 +184,16 @@ export function DetailPengajuanDrawer({
               >
                 <Link2 className="w-3.5 h-3.5" />
                 Salin Link Unduh Karyawan
+              </button>
+            )}
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(item)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg whitespace-nowrap"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                Edit Data
               </button>
             )}
             {item.nikDitemukan && (
@@ -390,15 +404,41 @@ export function DetailPengajuanDrawer({
                   Tolak
                 </button>
               </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => runAction(() => onDelete(item))}
-                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Hapus
-              </button>
+              {confirmDelete ? (
+                <div className="inline-flex items-center gap-2">
+                  <span className="text-xs text-red-700 font-medium">Yakin hapus?</span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      runAction(async () => {
+                        await onDelete(item);
+                        setConfirmDelete(false);
+                      })
+                    }
+                    className="px-3 py-1.5 text-xs font-semibold text-white bg-red-700 hover:bg-red-800 disabled:opacity-50 rounded-lg"
+                  >
+                    Ya, Hapus
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
+                  >
+                    Batal
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-lg"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Hapus
+                </button>
+              )}
             </div>
           </section>
         </div>

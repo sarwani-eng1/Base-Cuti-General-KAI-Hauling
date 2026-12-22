@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { X, AlertTriangle, CheckCircle2, RotateCcw, Trash2 } from 'lucide-react';
 import {
   DEFAULT_SARANA_LEG,
   LABEL_PERINGATAN,
@@ -7,12 +7,13 @@ import {
   type JenisCutiItem,
   type JenisTiket,
   type Karyawan,
+  type PengajuanCuti,
   type Pengaturan,
   type RiwayatCuti,
   type RuteTiket,
   type SaranaLeg,
 } from '../types/cuti';
-import { formatIDDate, todayISO } from '../lib/dateUtils';
+import { addDaysISO, formatIDDate, todayISO } from '../lib/dateUtils';
 import { hitungCutiKaryawan } from '../lib/kalkulasi';
 import type { CreatePengajuanInput } from '../lib/firestoreService';
 
@@ -22,7 +23,9 @@ interface Props {
   karyawanList: Karyawan[];
   riwayatList: RiwayatCuti[];
   pengaturan: Pengaturan;
+  editingItem?: PengajuanCuti | null;
   onSubmit: (input: CreatePengajuanInput) => Promise<void>;
+  onUpdate?: (pengajuanId: string, input: CreatePengajuanInput, existing: PengajuanCuti) => Promise<void>;
 }
 
 const JENIS_OPTIONS: JenisCutiItem[] = ['Periodik', 'Tahunan', 'Ijin Istri Melahirkan'];
@@ -33,8 +36,12 @@ export function PengajuanModal({
   karyawanList,
   riwayatList,
   pengaturan,
+  editingItem = null,
   onSubmit,
+  onUpdate,
 }: Props) {
+  const isEditing = Boolean(editingItem);
+
   const [nik, setNik] = useState('');
   const [nikPengganti, setNikPengganti] = useState('');
   const [tanggalPengajuan, setTanggalPengajuan] = useState(todayISO());
@@ -52,7 +59,7 @@ export function PengajuanModal({
   const [telpSaatCuti, setTelpSaatCuti] = useState('');
   const [kepentingan, setKepentingan] = useState('Cuti Periodik');
   const [tanggalPemesananTiket, setTanggalPemesananTiket] = useState('');
-  const [tanggalBerangkat, setTanggalBerangkat] = useState('');
+  const [tanggalBerangkat, setTanggalBerangkat] = useState(todayISO());
   const [jurusan, setJurusan] = useState('');
   const [jenisTiket, setJenisTiket] = useState<JenisTiket>('Sesuai POH');
   const [ruteTiket, setRuteTiket] = useState<RuteTiket>('VV');
@@ -60,26 +67,169 @@ export function PengajuanModal({
   const [saranaBerangkat, setSaranaBerangkat] = useState<SaranaLeg>({ ...DEFAULT_SARANA_LEG });
   const [saranaKembali, setSaranaKembali] = useState<SaranaLeg>({ ...DEFAULT_SARANA_LEG });
   const [saving, setSaving] = useState(false);
+
   const lastAutoNikRef = useRef('');
+  const hydratedEditIdRef = useRef<string | null>(null);
+  const skipNextScheduleSyncRef = useRef(false);
+
+  const totalHariCuti = useMemo(
+    () =>
+      Math.max(0, Number(hariPeriodik) || 0) +
+      Math.max(0, Number(hariTahunan) || 0) +
+      Math.max(0, Number(hariIjinMelahirkan) || 0) +
+      Math.max(0, Number(hariPerjalanan) || 0),
+    [hariPeriodik, hariTahunan, hariIjinMelahirkan, hariPerjalanan]
+  );
+
+  const tanggalKembaliAuto = useMemo(
+    () => (tanggalMulaiCuti ? addDaysISO(tanggalMulaiCuti, totalHariCuti) : ''),
+    [tanggalMulaiCuti, totalHariCuti]
+  );
+
+  // Inisialisasi ulang form saat modal dibuka (mode Tambah vs mode Edit)
+  useEffect(() => {
+    if (!open) {
+      hydratedEditIdRef.current = null;
+      return;
+    }
+
+    if (editingItem) {
+      if (hydratedEditIdRef.current === editingItem.id) return;
+      hydratedEditIdRef.current = editingItem.id;
+      skipNextScheduleSyncRef.current = true;
+      lastAutoNikRef.current = editingItem.nik.trim().toLowerCase();
+
+      setNik(editingItem.nik || '');
+      setNikPengganti(editingItem.nikPengganti || '');
+      setTanggalPengajuan(editingItem.tanggalPengajuan || todayISO());
+      setTanggalMulaiCuti(editingItem.tanggalMulaiCuti || todayISO());
+      setJenisCuti(editingItem.jenisCuti?.length ? [...editingItem.jenisCuti] : ['Periodik']);
+      setHariPeriodik(Number(editingItem.hariPeriodik) || 0);
+      setHariTahunan(Number(editingItem.hariTahunan) || 0);
+      setHariIjinMelahirkan(Number(editingItem.hariIjinMelahirkan) || 0);
+      setHariPerjalanan(Number(editingItem.hariPerjalanan) || 0);
+      setAlasanPerubahan(editingItem.alasanPerubahan || '');
+      setLokasiTujuan(editingItem.lokasiTujuan || '');
+      setTransportasi(editingItem.transportasi || 'Travel + Pesawat');
+      setFasilitasRumah(editingItem.fasilitasRumah === 'Ya' ? 'Ya' : 'Tidak');
+      setAlamatSaatCuti(editingItem.alamatSaatCuti || '');
+      setTelpSaatCuti(editingItem.telpSaatCuti || '');
+      setKepentingan(editingItem.kepentingan || 'Cuti Periodik');
+      setTanggalPemesananTiket(editingItem.tanggalPemesananTiket || '');
+      setTanggalBerangkat(editingItem.tanggalBerangkat || editingItem.tanggalMulaiCuti || '');
+      setJurusan(editingItem.jurusan || '');
+      setJenisTiket(editingItem.jenisTiket || 'Sesuai POH');
+      setRuteTiket(editingItem.ruteTiket || 'VV');
+      setPlafonTiket(editingItem.plafonTiket || '');
+      setSaranaBerangkat({ ...DEFAULT_SARANA_LEG, ...(editingItem.saranaBerangkat || {}) });
+      setSaranaKembali({ ...DEFAULT_SARANA_LEG, ...(editingItem.saranaKembali || {}) });
+    } else if (hydratedEditIdRef.current !== '__NEW__') {
+      hydratedEditIdRef.current = '__NEW__';
+      lastAutoNikRef.current = '';
+      skipNextScheduleSyncRef.current = false;
+      const tglAwal = todayISO();
+      const totalAwal = (pengaturan.hakPeriodik || 0) + (pengaturan.hariPerjalananStandar || 0);
+      const tglPulang = addDaysISO(tglAwal, totalAwal);
+
+      setNik('');
+      setNikPengganti('');
+      setTanggalPengajuan(tglAwal);
+      setTanggalMulaiCuti(tglAwal);
+      setJenisCuti(['Periodik']);
+      setHariPeriodik(pengaturan.hakPeriodik);
+      setHariTahunan(0);
+      setHariIjinMelahirkan(0);
+      setHariPerjalanan(pengaturan.hariPerjalananStandar);
+      setAlasanPerubahan('');
+      setLokasiTujuan('');
+      setTransportasi('Travel + Pesawat');
+      setFasilitasRumah('Tidak');
+      setAlamatSaatCuti('');
+      setTelpSaatCuti('');
+      setKepentingan('Cuti Periodik');
+      setTanggalPemesananTiket('');
+      setTanggalBerangkat(tglAwal);
+      setJurusan('');
+      setJenisTiket('Sesuai POH');
+      setRuteTiket('VV');
+      setPlafonTiket('');
+      setSaranaBerangkat({
+        ...DEFAULT_SARANA_LEG,
+        travelTanggal: tglAwal,
+        pesawatTanggal: tglAwal,
+      });
+      setSaranaKembali({
+        ...DEFAULT_SARANA_LEG,
+        travelTanggal: tglPulang,
+        pesawatTanggal: tglPulang,
+      });
+    }
+  }, [open, editingItem, pengaturan.hakPeriodik, pengaturan.hariPerjalananStandar]);
 
   const karyawan = useMemo(
     () => karyawanList.find((k) => k.nik.trim().toLowerCase() === nik.trim().toLowerCase()) || null,
     [karyawanList, nik]
   );
 
-  // Otomatis isi alamat gabungan (alamat, kecamatan, kabupaten, provinsi) dan No. HP saat NIK cocok
+  // Otomatis isi alamat gabungan, No. HP, lokasi tujuan & tujuan/asal sarana dari POH saat NIK cocok
   useEffect(() => {
+    if (!open) return;
     const matchedNik = karyawan?.nik.trim().toLowerCase() || '';
     if (matchedNik && matchedNik !== lastAutoNikRef.current) {
+      const poh = (karyawan?.poh || '').trim();
       setAlamatSaatCuti(formatAlamatKaryawan(karyawan).slice(0, 300));
       setTelpSaatCuti(karyawan?.phone || '');
+      if (poh) {
+        setLokasiTujuan(poh);
+        setSaranaBerangkat((s) => ({
+          ...s,
+          travelTujuan: poh,
+          pesawatTujuan: poh,
+        }));
+        setSaranaKembali((s) => ({
+          ...s,
+          travelDari: poh,
+          pesawatDari: poh,
+        }));
+      }
       lastAutoNikRef.current = matchedNik;
-    } else if (!matchedNik && lastAutoNikRef.current) {
+    } else if (!matchedNik && lastAutoNikRef.current && !editingItem) {
       setAlamatSaatCuti('');
       setTelpSaatCuti('');
+      setLokasiTujuan('');
       lastAutoNikRef.current = '';
     }
-  }, [karyawan]);
+  }, [karyawan, open, editingItem]);
+
+  // Sinkronisasi otomatis tanggal berangkat (= tanggal mulai cuti) dan tanggal kembali (= tanggal cuti + total hari)
+  useEffect(() => {
+    if (!open || !tanggalMulaiCuti) return;
+    if (skipNextScheduleSyncRef.current) {
+      skipNextScheduleSyncRef.current = false;
+      return;
+    }
+    setTanggalBerangkat(tanggalMulaiCuti);
+    setSaranaBerangkat((s) =>
+      s.travelTanggal === tanggalMulaiCuti && s.pesawatTanggal === tanggalMulaiCuti
+        ? s
+        : {
+            ...s,
+            travelTanggal: tanggalMulaiCuti,
+            pesawatTanggal: tanggalMulaiCuti,
+          }
+    );
+    if (tanggalKembaliAuto) {
+      setSaranaKembali((s) =>
+        s.travelTanggal === tanggalKembaliAuto && s.pesawatTanggal === tanggalKembaliAuto
+          ? s
+          : {
+              ...s,
+              travelTanggal: tanggalKembaliAuto,
+              pesawatTanggal: tanggalKembaliAuto,
+            }
+      );
+    }
+  }, [open, tanggalMulaiCuti, tanggalKembaliAuto]);
 
   const pengganti = useMemo(
     () =>
@@ -142,7 +292,7 @@ export function PengajuanModal({
     if (!nik.trim() || !tanggalMulaiCuti) return;
     setSaving(true);
     try {
-      await onSubmit({
+      const payload: CreatePengajuanInput = {
         nik: nik.trim(),
         nikPengganti: nikPengganti.trim(),
         tanggalPengajuan,
@@ -153,31 +303,57 @@ export function PengajuanModal({
         hariIjinMelahirkan: Number(hariIjinMelahirkan) || 0,
         hariPerjalanan: Number(hariPerjalanan) || 0,
         alasanPerubahan,
-        lokasiTujuan,
+        lokasiTujuan: lokasiTujuan || karyawan?.poh || '',
         transportasi,
         fasilitasRumah,
-        alamatSaatCuti,
+        alamatSaatCuti: alamatSaatCuti || formatAlamatKaryawan(karyawan),
         telpSaatCuti: telpSaatCuti || karyawan?.phone || '',
         kepentingan,
         tanggalPemesananTiket,
-        tanggalBerangkat,
+        tanggalBerangkat: tanggalBerangkat || tanggalMulaiCuti,
         jurusan,
         jenisTiket,
         ruteTiket,
         plafonTiket,
         saranaBerangkat,
         saranaKembali,
-        sumber: 'manual_admin',
-      });
-      setNik('');
-      setNikPengganti('');
-      setAlamatSaatCuti('');
-      setTelpSaatCuti('');
+        sumber: editingItem?.sumber || 'manual_admin',
+      };
+
+      if (editingItem && onUpdate) {
+        await onUpdate(editingItem.id, payload, editingItem);
+      } else {
+        await onSubmit(payload);
+      }
       lastAutoNikRef.current = '';
+      hydratedEditIdRef.current = null;
       onClose();
     } finally {
       setSaving(false);
     }
+  };
+
+  const resetSaranaBerangkatAuto = () => {
+    const poh = (karyawan?.poh || '').trim();
+    setTanggalBerangkat(tanggalMulaiCuti);
+    setSaranaBerangkat((s) => ({
+      ...s,
+      travelTanggal: tanggalMulaiCuti,
+      pesawatTanggal: tanggalMulaiCuti,
+      travelTujuan: poh || s.travelTujuan,
+      pesawatTujuan: poh || s.pesawatTujuan,
+    }));
+  };
+
+  const resetSaranaKembaliAuto = () => {
+    const poh = (karyawan?.poh || '').trim();
+    setSaranaKembali((s) => ({
+      ...s,
+      travelTanggal: tanggalKembaliAuto,
+      pesawatTanggal: tanggalKembaliAuto,
+      travelDari: poh || s.travelDari,
+      pesawatDari: poh || s.pesawatDari,
+    }));
   };
 
   const fieldCls =
@@ -190,10 +366,12 @@ export function PengajuanModal({
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
           <div>
             <h2 className="font-display text-lg font-semibold text-slate-900">
-              Tambah Pengajuan Cuti Manual
+              {isEditing ? 'Edit Pengajuan Cuti' : 'Tambah Pengajuan Cuti Manual'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Menggunakan field yang sama dengan Google Form. Data diri diambil otomatis dari NIK.
+              {isEditing
+                ? `No. Surat: ${editingItem?.nomorSurat || '(belum terbit)'} · Perhitungan dan jadwal sarana menyesuaikan otomatis.`
+                : 'Menggunakan field yang sama dengan Google Form. Alamat, No. HP, POH, dan tanggal sarana terisi otomatis.'}
             </p>
           </div>
           <button
@@ -500,29 +678,134 @@ export function PengajuanModal({
           </div>
 
           {/* Sarana Berangkat & Kembali */}
-          <div className="space-y-4 pt-2 border-t border-slate-100">
-            <h3 className="text-xs font-semibold text-slate-800">Sarana Keberangkatan</h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <input type="date" placeholder="Tgl Travel" value={saranaBerangkat.travelTanggal} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelTanggal: e.target.value }))} className={fieldCls} />
-              <input placeholder="Pukul Travel" value={saranaBerangkat.travelPukul} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelPukul: e.target.value }))} className={fieldCls} />
-              <input placeholder="Travel Dari" value={saranaBerangkat.travelDari} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelDari: e.target.value }))} className={fieldCls} />
-              <input placeholder="Travel Tujuan" value={saranaBerangkat.travelTujuan} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelTujuan: e.target.value }))} className={fieldCls} />
-              <input type="date" placeholder="Tgl Pesawat" value={saranaBerangkat.pesawatTanggal} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatTanggal: e.target.value }))} className={fieldCls} />
-              <input placeholder="Pukul Pesawat" value={saranaBerangkat.pesawatPukul} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatPukul: e.target.value }))} className={fieldCls} />
-              <input placeholder="Pesawat Dari" value={saranaBerangkat.pesawatDari} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatDari: e.target.value }))} className={fieldCls} />
-              <input placeholder="Pesawat Tujuan" value={saranaBerangkat.pesawatTujuan} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatTujuan: e.target.value }))} className={fieldCls} />
+          <div className="space-y-5 pt-3 border-t border-slate-100">
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-semibold text-slate-900">Sarana Keberangkatan</h3>
+                  <p className="text-[11px] text-slate-500">
+                    Otomatis mengikuti tanggal mulai cuti ({formatIDDate(tanggalMulaiCuti)}) dan tujuan POH ({karyawan?.poh || '-'}).
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={resetSaranaBerangkatAuto}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-karunia-800 bg-karunia-50 border border-karunia-200 hover:bg-karunia-100 rounded-md"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    Sesuaikan Otomatis
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSaranaBerangkat({ ...DEFAULT_SARANA_LEG })}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-300 hover:text-red-700 hover:border-red-200 hover:bg-red-50 rounded-md"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    Kosongkan
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div>
+                  <label className={labelCls}>Tgl Travel</label>
+                  <input type="date" value={saranaBerangkat.travelTanggal} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelTanggal: e.target.value }))} className={`${fieldCls} font-mono`} />
+                </div>
+                <div>
+                  <label className={labelCls}>Pukul Travel</label>
+                  <input placeholder="08:00" value={saranaBerangkat.travelPukul} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelPukul: e.target.value }))} className={fieldCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Travel Dari</label>
+                  <input placeholder="Site / Asal" value={saranaBerangkat.travelDari} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelDari: e.target.value }))} className={fieldCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Travel Tujuan (POH)</label>
+                  <input placeholder="Sesuai POH" value={saranaBerangkat.travelTujuan} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, travelTujuan: e.target.value }))} className={fieldCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Tgl Pesawat</label>
+                  <input type="date" value={saranaBerangkat.pesawatTanggal} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatTanggal: e.target.value }))} className={`${fieldCls} font-mono`} />
+                </div>
+                <div>
+                  <label className={labelCls}>Pukul Pesawat</label>
+                  <input placeholder="10:30" value={saranaBerangkat.pesawatPukul} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatPukul: e.target.value }))} className={fieldCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Pesawat Dari</label>
+                  <input placeholder="Bandara Asal" value={saranaBerangkat.pesawatDari} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatDari: e.target.value }))} className={fieldCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Pesawat Tujuan (POH)</label>
+                  <input placeholder="Sesuai POH" value={saranaBerangkat.pesawatTujuan} onChange={(e) => setSaranaBerangkat((s) => ({ ...s, pesawatTujuan: e.target.value }))} className={fieldCls} />
+                </div>
+              </div>
             </div>
 
-            <h3 className="text-xs font-semibold text-slate-800 pt-1">Sarana Kembali</h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <input type="date" value={saranaKembali.travelTanggal} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelTanggal: e.target.value }))} className={fieldCls} />
-              <input placeholder="Pukul Travel" value={saranaKembali.travelPukul} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelPukul: e.target.value }))} className={fieldCls} />
-              <input placeholder="Travel Dari" value={saranaKembali.travelDari} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelDari: e.target.value }))} className={fieldCls} />
-              <input placeholder="Travel Tujuan" value={saranaKembali.travelTujuan} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelTujuan: e.target.value }))} className={fieldCls} />
-              <input type="date" value={saranaKembali.pesawatTanggal} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatTanggal: e.target.value }))} className={fieldCls} />
-              <input placeholder="Pukul Pesawat" value={saranaKembali.pesawatPukul} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatPukul: e.target.value }))} className={fieldCls} />
-              <input placeholder="Pesawat Dari" value={saranaKembali.pesawatDari} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatDari: e.target.value }))} className={fieldCls} />
-              <input placeholder="Pesawat Tujuan" value={saranaKembali.pesawatTujuan} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatTujuan: e.target.value }))} className={fieldCls} />
+            <div className="space-y-2.5 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-semibold text-slate-900">Sarana Kembali</h3>
+                  <p className="text-[11px] text-slate-500">
+                    Otomatis: {formatIDDate(tanggalMulaiCuti)} + {totalHariCuti} hr ={' '}
+                    <span className="font-mono font-semibold text-slate-800">
+                      {formatIDDate(tanggalKembaliAuto)}
+                    </span>
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={resetSaranaKembaliAuto}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-karunia-800 bg-karunia-50 border border-karunia-200 hover:bg-karunia-100 rounded-md"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    Sesuaikan Otomatis
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSaranaKembali({ ...DEFAULT_SARANA_LEG })}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-600 bg-white border border-slate-300 hover:text-red-700 hover:border-red-200 hover:bg-red-50 rounded-md"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    Kosongkan
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div>
+                  <label className={labelCls}>Tgl Travel Kembali</label>
+                  <input type="date" value={saranaKembali.travelTanggal} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelTanggal: e.target.value }))} className={`${fieldCls} font-mono`} />
+                </div>
+                <div>
+                  <label className={labelCls}>Pukul Travel</label>
+                  <input placeholder="08:00" value={saranaKembali.travelPukul} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelPukul: e.target.value }))} className={fieldCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Travel Dari (POH)</label>
+                  <input placeholder="Sesuai POH" value={saranaKembali.travelDari} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelDari: e.target.value }))} className={fieldCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Travel Tujuan</label>
+                  <input placeholder="Site / Tujuan" value={saranaKembali.travelTujuan} onChange={(e) => setSaranaKembali((s) => ({ ...s, travelTujuan: e.target.value }))} className={fieldCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Tgl Pesawat Kembali</label>
+                  <input type="date" value={saranaKembali.pesawatTanggal} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatTanggal: e.target.value }))} className={`${fieldCls} font-mono`} />
+                </div>
+                <div>
+                  <label className={labelCls}>Pukul Pesawat</label>
+                  <input placeholder="10:30" value={saranaKembali.pesawatPukul} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatPukul: e.target.value }))} className={fieldCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Pesawat Dari (POH)</label>
+                  <input placeholder="Sesuai POH" value={saranaKembali.pesawatDari} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatDari: e.target.value }))} className={fieldCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Pesawat Tujuan</label>
+                  <input placeholder="Bandara Tujuan" value={saranaKembali.pesawatTujuan} onChange={(e) => setSaranaKembali((s) => ({ ...s, pesawatTujuan: e.target.value }))} className={fieldCls} />
+                </div>
+              </div>
             </div>
           </div>
 
@@ -539,7 +822,7 @@ export function PengajuanModal({
               disabled={saving || !nik.trim()}
               className="px-5 py-2 text-sm font-semibold text-white bg-karunia-700 hover:bg-karunia-800 disabled:opacity-50 rounded-lg"
             >
-              {saving ? 'Menyimpan...' : 'Simpan Pengajuan'}
+              {saving ? 'Menyimpan...' : isEditing ? 'Simpan Perubahan' : 'Simpan Pengajuan'}
             </button>
           </div>
         </form>

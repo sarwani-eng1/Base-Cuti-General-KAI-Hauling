@@ -42,6 +42,7 @@ import {
   retryLogPengiriman,
   savePengaturan,
   updateAktualOnsite,
+  updatePengajuanCuti,
   updateStatusPengajuan,
   upsertAdminUser,
   type CreatePengajuanInput,
@@ -89,6 +90,7 @@ function AppShell() {
 
   const [selectedNik, setSelectedNik] = useState('');
   const [selectedPengajuan, setSelectedPengajuan] = useState<PengajuanCuti | null>(null);
+  const [editingPengajuan, setEditingPengajuan] = useState<PengajuanCuti | null>(null);
   const [showNewModal, setShowNewModal] = useState(false);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -158,6 +160,17 @@ function AppShell() {
     notify('success', `Pengajuan cuti ${created.nik} tersimpan.`);
   };
 
+  const handleUpdatePengajuan = async (
+    pengajuanId: string,
+    input: CreatePengajuanInput,
+    existing: PengajuanCuti
+  ) => {
+    const updated = await updatePengajuanCuti(pengajuanId, input, existing, pengaturan);
+    setPengajuanList((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setSelectedPengajuan((prev) => (prev && prev.id === updated.id ? updated : prev));
+    notify('success', `Perubahan pengajuan cuti ${updated.nik} berhasil disimpan.`);
+  };
+
   const handleApprove = async (item: PengajuanCuti, note: string) => {
     const updated = await updateStatusPengajuan(
       item.id,
@@ -187,7 +200,8 @@ function AppShell() {
   const handleDelete = async (item: PengajuanCuti) => {
     await deletePengajuan(item.id);
     setPengajuanList((prev) => prev.filter((p) => p.id !== item.id));
-    setSelectedPengajuan(null);
+    setSelectedPengajuan((prev) => (prev && prev.id === item.id ? null : prev));
+    setEditingPengajuan((prev) => (prev && prev.id === item.id ? null : prev));
     notify('info', `Pengajuan ${item.nik} dihapus.`);
   };
 
@@ -420,8 +434,16 @@ function AppShell() {
               pengaturan={pengaturan}
               loading={loadingData}
               onRefresh={() => void loadAdminData()}
-              onOpenNewModal={() => setShowNewModal(true)}
+              onOpenNewModal={() => {
+                setEditingPengajuan(null);
+                setShowNewModal(true);
+              }}
               onSelectItem={setSelectedPengajuan}
+              onEditItem={(item) => {
+                setEditingPengajuan(item);
+                setShowNewModal(true);
+              }}
+              onDeleteItem={handleDelete}
               onRetryLog={handleRetryLog}
               onNotify={notify}
             />
@@ -507,11 +529,16 @@ function AppShell() {
 
       <PengajuanModal
         open={showNewModal}
-        onClose={() => setShowNewModal(false)}
+        onClose={() => {
+          setShowNewModal(false);
+          setEditingPengajuan(null);
+        }}
         karyawanList={karyawanList}
         riwayatList={riwayatList}
         pengaturan={pengaturan}
+        editingItem={editingPengajuan}
         onSubmit={handleCreatePengajuan}
+        onUpdate={handleUpdatePengajuan}
       />
 
       <DetailPengajuanDrawer
@@ -520,6 +547,11 @@ function AppShell() {
         onClose={() => setSelectedPengajuan(null)}
         onApprove={handleApprove}
         onReject={handleReject}
+        onEdit={(item) => {
+          setSelectedPengajuan(null);
+          setEditingPengajuan(item);
+          setShowNewModal(true);
+        }}
         onDelete={handleDelete}
         onPublishDownload={handlePublishDownload}
         onOpenProfil={(nik) => {

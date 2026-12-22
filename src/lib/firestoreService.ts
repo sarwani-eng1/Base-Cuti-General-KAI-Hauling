@@ -685,6 +685,133 @@ export async function createPengajuanCuti(
   }
 }
 
+/** Memperbarui pengajuan cuti yang sudah ada, hitung ulang kalkulasi & peringatan, pertahankan nomor surat permanen */
+export async function updatePengajuanCuti(
+  pengajuanId: string,
+  input: CreatePengajuanInput,
+  existing: PengajuanCuti,
+  pengaturan: Pengaturan
+): Promise<PengajuanCuti> {
+  const path = `pengajuanCuti/${pengajuanId}`;
+  const cleanNik = input.nik.trim();
+  const cleanPengganti = (input.nikPengganti || '').trim();
+
+  try {
+    const [karyawan, pengganti, riwayat, existingMenunggu] = await Promise.all([
+      fetchKaryawanByNik(cleanNik),
+      cleanPengganti ? fetchKaryawanByNik(cleanPengganti) : Promise.resolve(null),
+      fetchRiwayatByNik(cleanNik),
+      getDocs(
+        query(
+          collection(db, 'pengajuanCuti'),
+          where('nik', '==', cleanNik),
+          where('status', '==', 'MENUNGGU'),
+          limit(5)
+        )
+      ),
+    ]);
+
+    const adaMenungguLain = existingMenunggu.docs.some((d) => d.id !== pengajuanId);
+    const tglAjuan = (input.tanggalPengajuan || existing.tanggalPengajuan || todayISO()).slice(0, 10);
+    const kalkulasi = hitungCutiKaryawan({
+      karyawan,
+      nikDitemukan: Boolean(karyawan),
+      nikPengganti: cleanPengganti,
+      penggantiDitemukan: cleanPengganti ? Boolean(pengganti) : true,
+      riwayatList: riwayat,
+      tanggalPengajuan: tglAjuan,
+      tanggalMulaiCuti: input.tanggalMulaiCuti,
+      hariPeriodik: input.hariPeriodik,
+      hariTahunan: input.hariTahunan,
+      hariIjinMelahirkan: input.hariIjinMelahirkan,
+      hariPerjalanan: input.hariPerjalanan,
+      pengaturan,
+      adaMenungguLain,
+    });
+
+    const updates = {
+      tanggalPengajuan: tglAjuan,
+      nik: cleanNik.slice(0, 40),
+      nikDitemukan: Boolean(karyawan),
+      karyawanSnapshot: karyawan
+        ? {
+            nik: karyawan.nik,
+            name: karyawan.name,
+            jobTitle: karyawan.jobTitle,
+            department: karyawan.department,
+            section: karyawan.section,
+            level: karyawan.level,
+            golongan: karyawan.golongan,
+            doh: karyawan.doh,
+            poh: karyawan.poh,
+            area: karyawan.area,
+            phone: karyawan.phone,
+            alamat: karyawan.alamat || '',
+            kecamatan: karyawan.kecamatan || '',
+            kabupaten: karyawan.kabupaten || '',
+            provinsi: karyawan.provinsi || '',
+            emergencyNama1: karyawan.emergencyNama1,
+            emergencyTelepon1: karyawan.emergencyTelepon1,
+          }
+        : existing.karyawanSnapshot || {},
+      nikPengganti: cleanPengganti.slice(0, 40),
+      penggantiDitemukan: cleanPengganti ? Boolean(pengganti) : false,
+      penggantiSnapshot: pengganti
+        ? {
+            nik: pengganti.nik,
+            name: pengganti.name,
+            jobTitle: pengganti.jobTitle,
+            department: pengganti.department,
+          }
+        : {},
+      jenisCuti: input.jenisCuti.length > 0 ? input.jenisCuti : (['Periodik'] as JenisCutiItem[]),
+      tanggalMulaiCuti: input.tanggalMulaiCuti.slice(0, 10),
+      hariPeriodik: Number(input.hariPeriodik) || 0,
+      hariTahunan: Number(input.hariTahunan) || 0,
+      hariIjinMelahirkan: Number(input.hariIjinMelahirkan) || 0,
+      hariPerjalanan: Number(input.hariPerjalanan) || 0,
+      totalHari: kalkulasi.totalHari,
+      tanggalAktif: kalkulasi.tanggalAktif,
+      alasanPerubahan: (input.alasanPerubahan || '').slice(0, 500),
+      lokasiTujuan: (input.lokasiTujuan || karyawan?.poh || '').slice(0, 160),
+      transportasi: (input.transportasi || '').slice(0, 100),
+      fasilitasRumah: input.fasilitasRumah || 'Tidak',
+      alamatSaatCuti: (input.alamatSaatCuti || formatAlamatKaryawan(karyawan)).slice(0, 300),
+      telpSaatCuti: (input.telpSaatCuti || karyawan?.phone || '').slice(0, 40),
+      kepentingan: (input.kepentingan || 'Cuti ' + input.jenisCuti.join(' & ')).slice(0, 200),
+      tanggalPemesananTiket: (input.tanggalPemesananTiket || '').slice(0, 10),
+      tanggalBerangkat: (input.tanggalBerangkat || input.tanggalMulaiCuti || '').slice(0, 10),
+      jurusan: (input.jurusan || '').slice(0, 160),
+      jenisTiket: input.jenisTiket || 'Sesuai POH',
+      ruteTiket: input.ruteTiket || 'VV',
+      plafonTiket: (input.plafonTiket || '').slice(0, 80),
+      saranaBerangkat: { ...DEFAULT_SARANA_LEG, ...(input.saranaBerangkat || {}) },
+      saranaKembali: { ...DEFAULT_SARANA_LEG, ...(input.saranaKembali || {}) },
+      kalkulasi,
+      peringatan: kalkulasi.peringatan,
+      updatedAt: serverTimestamp(),
+    };
+
+    await updateDoc(doc(db, 'pengajuanCuti', pengajuanId), updates);
+
+    const updatedDoc: PengajuanCuti = {
+      ...existing,
+      ...updates,
+      updatedAt: new Date().toISOString(),
+    };
+
+    // Sinkronkan salinan unduh karyawan jika pengajuan sudah disetujui
+    if (updatedDoc.status === 'APPROVED' && updatedDoc.nomorSurat) {
+      const kodeUnduh = await publishDokumenKaryawan(updatedDoc, pengaturan);
+      updatedDoc.kodeUnduh = kodeUnduh;
+    }
+
+    return updatedDoc;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 /**
  * Menerbitkan nomor surat atomik lewat transaksi Firestore.
  * Format: KODE_DEPT/NNN/MM-YYYY/IP-Hauling

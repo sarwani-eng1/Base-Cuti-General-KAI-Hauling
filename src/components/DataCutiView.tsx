@@ -2,10 +2,12 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Download,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
   RotateCw,
+  Trash2,
 } from 'lucide-react';
 import {
   LABEL_PERINGATAN,
@@ -26,6 +28,8 @@ interface Props {
   onRefresh: () => void;
   onOpenNewModal: () => void;
   onSelectItem: (item: PengajuanCuti) => void;
+  onEditItem?: (item: PengajuanCuti) => void;
+  onDeleteItem?: (item: PengajuanCuti) => Promise<void>;
   onRetryLog: (item: LogPengirimanForm) => Promise<void>;
   onNotify: (kind: 'success' | 'error' | 'info', text: string) => void;
 }
@@ -39,6 +43,8 @@ export function DataCutiView({
   onRefresh,
   onOpenNewModal,
   onSelectItem,
+  onEditItem,
+  onDeleteItem,
   onRetryLog,
   onNotify,
 }: Props) {
@@ -49,6 +55,8 @@ export function DataCutiView({
   const [monthFilter, setMonthFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const departments = useMemo(() => {
     const set = new Set<string>();
@@ -268,7 +276,7 @@ export function DataCutiView({
                   <th className="py-3 px-4">Jenis &amp; Jadwal Cuti</th>
                   <th className="py-3 px-4 text-right">Total</th>
                   <th className="py-3 px-4">Status &amp; Peringatan</th>
-                  <th className="py-3 px-4 text-right">Unduh PDF</th>
+                  <th className="py-3 px-4 text-right">PDF &amp; Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 text-sm">
@@ -360,7 +368,7 @@ export function DataCutiView({
                         )}
                       </td>
                       <td className="py-3 px-4 align-top text-right">
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
                           <button
                             type="button"
                             onClick={(e) => handleQuickPdf(e, item, 'cuti')}
@@ -377,6 +385,72 @@ export function DataCutiView({
                             <Download className="w-3 h-3" />
                             Sarana
                           </button>
+                          {onEditItem && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConfirmDeleteId(null);
+                                onEditItem(item);
+                              }}
+                              title="Edit pengajuan cuti & sarana"
+                              aria-label={`Edit pengajuan ${item.nik}`}
+                              className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-md whitespace-nowrap"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              Edit
+                            </button>
+                          )}
+                          {onDeleteItem &&
+                            (confirmDeleteId === item.id ? (
+                              <div
+                                className="inline-flex items-center gap-1"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  disabled={deletingId === item.id}
+                                  onClick={async () => {
+                                    setDeletingId(item.id);
+                                    try {
+                                      await onDeleteItem(item);
+                                      setConfirmDeleteId(null);
+                                    } catch (err) {
+                                      onNotify(
+                                        'error',
+                                        err instanceof Error ? err.message : 'Gagal menghapus pengajuan.'
+                                      );
+                                    } finally {
+                                      setDeletingId(null);
+                                    }
+                                  }}
+                                  className="inline-flex items-center px-2 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-md whitespace-nowrap"
+                                >
+                                  {deletingId === item.id ? 'Menghapus...' : 'Ya, Hapus'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deletingId === item.id}
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="inline-flex items-center px-2 py-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 rounded-md whitespace-nowrap"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteId(item.id);
+                                }}
+                                title="Hapus pengajuan cuti"
+                                aria-label={`Hapus pengajuan ${item.nik}`}
+                                className="inline-flex items-center justify-center p-1.5 text-red-700 bg-white border border-red-200 hover:bg-red-50 rounded-md"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            ))}
                         </div>
                       </td>
                     </tr>

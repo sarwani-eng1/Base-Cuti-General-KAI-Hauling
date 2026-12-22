@@ -31,6 +31,8 @@ interface Props {
   onEditItem?: (item: PengajuanCuti) => void;
   onDeleteItem?: (item: PengajuanCuti) => Promise<void>;
   onRetryLog: (item: LogPengirimanForm) => Promise<void>;
+  doubleAlertCount?: number;
+  onOpenNotifikasi?: () => void;
   onNotify: (kind: 'success' | 'error' | 'info', text: string) => void;
 }
 
@@ -46,6 +48,8 @@ export function DataCutiView({
   onEditItem,
   onDeleteItem,
   onRetryLog,
+  doubleAlertCount = 0,
+  onOpenNotifikasi,
   onNotify,
 }: Props) {
   const [activeTab, setActiveTab] = useState<'pengajuan' | 'log'>('pengajuan');
@@ -188,6 +192,29 @@ export function DataCutiView({
           )}
         </div>
       </div>
+
+      {doubleAlertCount > 0 && (
+        <div className="p-4 rounded-xl bg-red-50 border border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-red-900">
+            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold">
+                Terdeteksi {doubleAlertCount} Alert Double Data!
+              </span>{' '}
+              Ada pengajuan yang memiliki nama dan tanggal bentrok dengan data lain atau database Riwayat Excel. Hapus pengajuan yang baru diajukan untuk mengatasinya.
+            </div>
+          </div>
+          {onOpenNotifikasi && (
+            <button
+              type="button"
+              onClick={onOpenNotifikasi}
+              className="px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg whitespace-nowrap shrink-0"
+            >
+              Cek Notifikasi ({doubleAlertCount})
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Tab Pengajuan vs Log Gagal */}
       <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">

@@ -564,21 +564,18 @@ export async function createPengajuanCuti(
     : sanitizeDocId(`pg_${cleanNik}_${Date.now()}`);
 
   try {
-    const [karyawan, pengganti, riwayat, existingMenunggu] = await Promise.all([
+    const [karyawan, pengganti, riwayat, existingByNik] = await Promise.all([
       fetchKaryawanByNik(cleanNik),
       cleanPengganti ? fetchKaryawanByNik(cleanPengganti) : Promise.resolve(null),
       fetchRiwayatByNik(cleanNik),
       getDocs(
-        query(
-          collection(db, 'pengajuanCuti'),
-          where('nik', '==', cleanNik),
-          where('status', '==', 'MENUNGGU'),
-          limit(5)
-        )
-      ),
+        query(collection(db, 'pengajuanCuti'), where('nik', '==', cleanNik), limit(25))
+      ).catch(() => null),
     ]);
 
-    const adaMenungguLain = existingMenunggu.docs.some((d) => d.id !== docId);
+    const adaMenungguLain = Boolean(
+      existingByNik?.docs.some((d) => d.id !== docId && d.data().status === 'MENUNGGU')
+    );
     const kalkulasi = hitungCutiKaryawan({
       karyawan,
       nikDitemukan: Boolean(karyawan),
@@ -697,21 +694,18 @@ export async function updatePengajuanCuti(
   const cleanPengganti = (input.nikPengganti || '').trim();
 
   try {
-    const [karyawan, pengganti, riwayat, existingMenunggu] = await Promise.all([
+    const [karyawan, pengganti, riwayat, existingByNik] = await Promise.all([
       fetchKaryawanByNik(cleanNik),
       cleanPengganti ? fetchKaryawanByNik(cleanPengganti) : Promise.resolve(null),
       fetchRiwayatByNik(cleanNik),
       getDocs(
-        query(
-          collection(db, 'pengajuanCuti'),
-          where('nik', '==', cleanNik),
-          where('status', '==', 'MENUNGGU'),
-          limit(5)
-        )
-      ),
+        query(collection(db, 'pengajuanCuti'), where('nik', '==', cleanNik), limit(25))
+      ).catch(() => null),
     ]);
 
-    const adaMenungguLain = existingMenunggu.docs.some((d) => d.id !== pengajuanId);
+    const adaMenungguLain = Boolean(
+      existingByNik?.docs.some((d) => d.id !== pengajuanId && d.data().status === 'MENUNGGU')
+    );
     const tglAjuan = (input.tanggalPengajuan || existing.tanggalPengajuan || todayISO()).slice(0, 10);
     const kalkulasi = hitungCutiKaryawan({
       karyawan,

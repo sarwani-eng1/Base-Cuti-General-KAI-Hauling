@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
-import type { Karyawan, Pengaturan, RiwayatCuti } from '../types/cuti';
+import type { Karyawan, PengajuanCuti, Pengaturan, RiwayatCuti } from '../types/cuti';
 import { formatIDDate } from '../lib/dateUtils';
 import { evaluasiJatuhTempoKaryawan } from '../lib/kalkulasi';
 
 interface Props {
   karyawanList: Karyawan[];
   riwayatList: RiwayatCuti[];
+  pengajuanList?: PengajuanCuti[];
   pengaturan: Pengaturan;
   onSelectKaryawan: (nik: string) => void;
 }
@@ -14,24 +15,59 @@ interface Props {
 export function JatuhTempoView({
   karyawanList,
   riwayatList,
+  pengajuanList = [],
   pengaturan,
   onSelectKaryawan,
 }: Props) {
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('ALL');
-  const [filterMode, setFilterMode] = useState<'PERLU' | 'LEWAT' | 'SEGERA' | 'SEMUA'>('PERLU');
+  const [filterMode, setFilterMode] = useState<'PERLU' | 'LEWAT' | 'SEGERA' | 'DIAJUKAN' | 'SEMUA'>('PERLU');
 
   const evaluated = useMemo(() => {
     const byNik = new Map<string, RiwayatCuti[]>();
+    const activePengajuanByNik = new Map<string, PengajuanCuti[]>();
+
     for (const r of riwayatList) {
       const k = r.nik.trim().toLowerCase();
       if (!byNik.has(k)) byNik.set(k, []);
       byNik.get(k)!.push(r);
     }
-    return karyawanList.map((k) =>
-      evaluasiJatuhTempoKaryawan(k, byNik.get(k.nik.trim().toLowerCase()) || [], pengaturan)
-    );
-  }, [karyawanList, riwayatList, pengaturan]);
+
+    // Masukkan pengajuan baru (MENUNGGU & APPROVED) langsung ke Jatuh Tempo
+    for (const pg of pengajuanList) {
+      if (pg.status === 'REJECTED') continue;
+      const k = pg.nik.trim().toLowerCase();
+      if (!activePengajuanByNik.has(k)) activePengajuanByNik.set(k, []);
+      activePengajuanByNik.get(k)!.push(pg);
+
+      if (!byNik.has(k)) byNik.set(k, []);
+      byNik.get(k)!.push({
+        id: `pg_${pg.id}`,
+        nik: pg.nik,
+        level: pg.karyawanSnapshot?.level || '',
+        requestDate: pg.tanggalPengajuan,
+        leaveDate: pg.tanggalMulaiCuti,
+        onJob: pg.tanggalAktif || pg.tanggalMulaiCuti,
+        durasi: pg.totalHari,
+        cutiTahunan: pg.hariTahunan || 0,
+        status: pg.status === 'APPROVED' ? 'APPROVED' : 'WAITING',
+        rawStatus: pg.status,
+        sumber: 'impor_excel',
+      });
+    }
+
+    return karyawanList.map((k) => {
+      const key = k.nik.trim().toLowerCase();
+      const base = evaluasiJatuhTempoKaryawan(k, byNik.get(key) || [], pengaturan);
+      const aktifPg = (activePengajuanByNik.get(key) || []).sort((a, b) =>
+        a.tanggalMulaiCuti < b.tanggalMulaiCuti ? 1 : -1
+      );
+      return {
+        ...base,
+        pengajuanAktif: aktifPg,
+      };
+    });
+  }, [karyawanList, riwayatList, pengajuanList, pengaturan]);
 
   const departments = useMemo(() => {
     const set = new Set<string>();
@@ -48,26 +84,37 @@ export function JatuhTempoView({
         if (deptFilter !== 'ALL' && row.karyawan.department !== deptFilter) return false;
         const isLewat = row.statusPeriodik === 'LEWAT' || row.statusTahunan === 'LEWAT';
         const isSegera = row.statusPeriodik === 'SEGERA' || row.statusTahunan === 'SEGERA';
-        if (filterMode === 'PERLU' && !isLewat && !isSegera) return false;
+        const hasPengajuan = row.pengajuanAktif.length > 0;
+        if (filterMode === 'PERLU' && !isLewat && !isSegera && !hasPengajuan) return false;
         if (filterMode === 'LEWAT' && !isLewat) return false;
         if (filterMode === 'SEGERA' && !isSegera) return false;
+        if (filterMode === 'DIAJUKAN' && !hasPengajuan) return false;
         if (q) {
           const hay = `${row.karyawan.nik} ${row.karyawan.name} ${row.karyawan.department}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       })
-      .sort((a, b) => a.sisaHariPeriodik - b.sisaHariPeriodik);
+      .sort((a, b) => {
+        if (filterMode === 'DIAJUKAN') {
+          const ta = a.pengajuanAktif[0]?.tanggalMulaiCuti || '';
+          const tb = b.pengajuanAktif[0]?.tanggalMulaiCuti || '';
+          return ta < tb ? 1 : -1;
+        }
+        return a.sisaHariPeriodik - b.sisaHariPeriodik;
+      });
   }, [evaluated, deptFilter, filterMode, search]);
 
   const counts = useMemo(() => {
     let lewat = 0;
     let segera = 0;
+    let diajukan = 0;
     for (const r of evaluated) {
       if (r.statusPeriodik === 'LEWAT' || r.statusTahunan === 'LEWAT') lewat += 1;
       else if (r.statusPeriodik === 'SEGERA' || r.statusTahunan === 'SEGERA') segera += 1;
+      if (r.pengajuanAktif.length > 0) diajukan += 1;
     }
-    return { lewat, segera, total: evaluated.length };
+    return { lewat, segera, diajukan, total: evaluated.length };
   }, [evaluated]);
 
   const labelSisa = (hari: number) =>
@@ -107,9 +154,10 @@ export function JatuhTempoView({
 
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto thin-scroll w-full lg:w-fit">
             {[
               { id: 'PERLU', label: 'Lewat + 30 Hari' },
+              { id: 'DIAJUKAN', label: `Ada Pengajuan (${counts.diajukan})` },
               { id: 'LEWAT', label: 'Sudah Lewat' },
               { id: 'SEGERA', label: '30 Hari Lagi' },
               { id: 'SEMUA', label: 'Semua' },
@@ -188,6 +236,12 @@ export function JatuhTempoView({
                         <span aria-hidden="true"> · </span>
                         <span>{row.karyawan.level}</span>
                       </div>
+                      {row.pengajuanAktif.length > 0 && (
+                        <div className="text-[11px] font-medium text-karunia-700 mt-1">
+                          Pengajuan masuk: {formatIDDate(row.pengajuanAktif[0].tanggalMulaiCuti)} ({row.pengajuanAktif[0].status})
+                          {row.pengajuanAktif.length > 1 ? ` · +${row.pengajuanAktif.length - 1} lainnya` : ''}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 font-mono text-xs text-slate-700">
                       <div>{formatIDDate(row.onSiteTerakhir)}</div>

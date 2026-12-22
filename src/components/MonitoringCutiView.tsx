@@ -251,7 +251,7 @@ export function MonitoringCutiView({
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 px-4 text-center text-sm text-slate-500">
-                    Belum ada data cuti APPROVED untuk dimonitor. Setujui pengajuan di menu Data Cuti atau impor riwayat Excel.
+                    Belum ada data cuti untuk dimonitor. Pengajuan baru yang disimpan maupun riwayat Excel akan tampil otomatis di sini.
                   </td>
                 </tr>
               ) : (
@@ -277,6 +277,12 @@ export function MonitoringCutiView({
                           <span>{row.department}</span>
                           <span aria-hidden="true"> · </span>
                           <span className="font-mono">{row.nomorSurat}</span>
+                          {row.statusPengajuan === 'MENUNGGU' && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span className="font-semibold text-amber-700">MENUNGGU</span>
+                            </>
+                          )}
                         </div>
                       </td>
 

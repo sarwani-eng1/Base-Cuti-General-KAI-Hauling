@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  Bell,
   CalendarClock,
   CalendarDays,
   FileSpreadsheet,
@@ -18,6 +19,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastContainer, type ToastKind, type ToastMessage } from './components/Toast';
 import { BerandaView } from './components/BerandaView';
 import { DataCutiView } from './components/DataCutiView';
+import { NotifikasiView } from './components/NotifikasiView';
 import { MonitoringCutiView } from './components/MonitoringCutiView';
 import { RosterCutiView } from './components/RosterCutiView';
 import { JatuhTempoView } from './components/JatuhTempoView';
@@ -48,6 +50,7 @@ import {
   type CreatePengajuanInput,
 } from './lib/firestoreService';
 import { DEFAULT_PENGATURAN } from './lib/pdfCoordinates';
+import { buildNotifikasiList, findDuplicatesForPengajuan } from './lib/notifikasiUtils';
 import type {
   AdminUser,
   Karyawan,
@@ -61,6 +64,7 @@ import type {
 
 const NAV_ITEMS: { id: NavRoute; label: string; icon: typeof LayoutList }[] = [
   { id: 'data-cuti', label: 'Data Cuti', icon: LayoutList },
+  { id: 'notifikasi', label: 'Notifikasi', icon: Bell },
   { id: 'monitoring-cuti', label: 'Monitoring Cuti', icon: Activity },
   { id: 'roster-cuti', label: 'Roster Cuti', icon: CalendarDays },
   { id: 'jatuh-tempo', label: 'Jatuh Tempo', icon: CalendarClock },
@@ -154,10 +158,32 @@ function AppShell() {
     }
   }, [authReady, isAdmin, route]);
 
+  const notifikasiSummary = useMemo(
+    () => buildNotifikasiList(pengajuanList, riwayatList, karyawanList),
+    [pengajuanList, riwayatList, karyawanList]
+  );
+
   const handleCreatePengajuan = async (input: CreatePengajuanInput) => {
     const created = await createPengajuanCuti(input, pengaturan);
-    setPengajuanList((prev) => [created, ...prev]);
-    notify('success', `Pengajuan cuti ${created.nik} tersimpan.`);
+    const nextList = [created, ...pengajuanList];
+    setPengajuanList(nextList);
+    setRoute('data-cuti');
+    setSelectedPengajuan(created);
+
+    const byNik = new Map(karyawanList.map((k) => [k.nik.trim().toLowerCase(), k]));
+    const dupes = findDuplicatesForPengajuan(created, nextList, riwayatList, byNik);
+    const namaLabel = created.karyawanSnapshot?.name || created.nik;
+    if (dupes.length > 0) {
+      notify(
+        'error',
+        `Data ${namaLabel} masuk, tetapi terdeteksi DOUBLE DATA! Cek menu Notifikasi untuk menghapus pengajuan baru.`
+      );
+    } else {
+      notify(
+        'success',
+        `Pengajuan ${namaLabel} masuk ke sistem, Notifikasi, Monitoring Cuti, dan Jatuh Tempo.`
+      );
+    }
   };
 
   const handleUpdatePengajuan = async (
@@ -356,7 +382,19 @@ function AppShell() {
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
-              <span>{item.label}</span>
+              <span className="flex-1 text-left">{item.label}</span>
+              {item.id === 'notifikasi' && notifikasiSummary.doubleCount > 0 && (
+                <span className="px-1.5 py-0.5 text-[10px] font-bold font-mono tabular-nums rounded-full bg-red-600 text-white">
+                  {notifikasiSummary.doubleCount}
+                </span>
+              )}
+              {item.id === 'notifikasi' &&
+                notifikasiSummary.doubleCount === 0 &&
+                notifikasiSummary.masukCount > 0 && (
+                  <span className="px-1.5 py-0.5 text-[10px] font-semibold font-mono tabular-nums rounded-full bg-karunia-100 text-karunia-800">
+                    {notifikasiSummary.masukCount}
+                  </span>
+                )}
             </button>
           );
         })}
@@ -445,6 +483,21 @@ function AppShell() {
               }}
               onDeleteItem={handleDelete}
               onRetryLog={handleRetryLog}
+              doubleAlertCount={notifikasiSummary.doubleCount}
+              onOpenNotifikasi={() => setRoute('notifikasi')}
+              onNotify={notify}
+            />
+          )}
+
+          {route === 'notifikasi' && (
+            <NotifikasiView
+              karyawanList={karyawanList}
+              pengajuanList={pengajuanList}
+              riwayatList={riwayatList}
+              onSelectPengajuan={setSelectedPengajuan}
+              onDeletePengajuan={handleDelete}
+              onOpenMonitoring={() => setRoute('monitoring-cuti')}
+              onOpenJatuhTempo={() => setRoute('jatuh-tempo')}
               onNotify={notify}
             />
           )}
@@ -479,6 +532,7 @@ function AppShell() {
             <JatuhTempoView
               karyawanList={karyawanList}
               riwayatList={riwayatList}
+              pengajuanList={pengajuanList}
               pengaturan={pengaturan}
               onSelectKaryawan={(nik) => {
                 setSelectedNik(nik);
@@ -539,6 +593,7 @@ function AppShell() {
         editingItem={editingPengajuan}
         onSubmit={handleCreatePengajuan}
         onUpdate={handleUpdatePengajuan}
+        onNotify={notify}
       />
 
       <DetailPengajuanDrawer

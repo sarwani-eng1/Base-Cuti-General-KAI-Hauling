@@ -26,6 +26,27 @@ interface Props {
   editingItem?: PengajuanCuti | null;
   onSubmit: (input: CreatePengajuanInput) => Promise<void>;
   onUpdate?: (pengajuanId: string, input: CreatePengajuanInput, existing: PengajuanCuti) => Promise<void>;
+  onNotify?: (kind: 'success' | 'error' | 'info', text: string) => void;
+}
+
+function formatSaveError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || 'Gagal menyimpan pengajuan.');
+  try {
+    const parsed = JSON.parse(raw) as { error?: string; path?: string };
+    if (parsed && typeof parsed.error === 'string') {
+      const msg = parsed.error;
+      if (msg.toLowerCase().includes('permission')) {
+        return `Akses ditolak saat menyimpan data (${parsed.path || 'pengajuanCuti'}). Pastikan login dengan akun admin yang terdaftar.`;
+      }
+      if (msg.toLowerCase().includes('index')) {
+        return 'Query database membutuhkan indeks. Silakan coba simpan ulang.';
+      }
+      return msg;
+    }
+  } catch {
+    // bukan JSON error
+  }
+  return raw;
 }
 
 const JENIS_OPTIONS: JenisCutiItem[] = ['Periodik', 'Tahunan', 'Ijin Istri Melahirkan'];
@@ -46,6 +67,7 @@ export function PengajuanModal({
   editingItem = null,
   onSubmit,
   onUpdate,
+  onNotify,
 }: Props) {
   const isEditing = Boolean(editingItem);
 
@@ -76,6 +98,7 @@ export function PengajuanModal({
   const [saranaBerangkat, setSaranaBerangkat] = useState<SaranaLeg>({ ...DEFAULT_SARANA_LEG });
   const [saranaKembali, setSaranaKembali] = useState<SaranaLeg>({ ...DEFAULT_SARANA_LEG });
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const lastAutoNikRef = useRef('');
   const hydratedEditIdRef = useRef<string | null>(null);
@@ -99,6 +122,7 @@ export function PengajuanModal({
   useEffect(() => {
     if (!open) {
       hydratedEditIdRef.current = null;
+      setSaveError(null);
       return;
     }
 
@@ -367,7 +391,15 @@ export function PengajuanModal({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nik.trim() || !tanggalMulaiCuti) return;
+    if (!nik.trim()) {
+      setSaveError('NIK Karyawan wajib diisi.');
+      return;
+    }
+    if (!tanggalMulaiCuti) {
+      setSaveError('Tanggal Mulai Cuti wajib diisi.');
+      return;
+    }
+    setSaveError(null);
     setSaving(true);
     try {
       const cleanBerangkat: SaranaLeg = {
@@ -426,7 +458,12 @@ export function PengajuanModal({
       }
       lastAutoNikRef.current = '';
       hydratedEditIdRef.current = null;
+      setSaveError(null);
       onClose();
+    } catch (err) {
+      const msg = formatSaveError(err);
+      setSaveError(msg);
+      onNotify?.('error', msg);
     } finally {
       setSaving(false);
     }
@@ -1004,6 +1041,13 @@ export function PengajuanModal({
               </>
             )}
           </div>
+
+          {saveError && (
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{saveError}</span>
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
             <button

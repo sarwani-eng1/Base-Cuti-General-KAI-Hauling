@@ -105,7 +105,7 @@ export function buildMonitoringRows(
   const rows: MonitoringCutiRow[] = [];
 
   for (const pg of pengajuanList) {
-    if (pg.status !== 'APPROVED') continue;
+    if (pg.status === 'REJECTED') continue;
     const dedup = `${pg.nik.trim().toLowerCase()}__${pg.tanggalMulaiCuti}`;
     seenKey.add(dedup);
     const k = byNik.get(pg.nik.trim().toLowerCase());
@@ -124,7 +124,7 @@ export function buildMonitoringRows(
       nama: pg.karyawanSnapshot?.name || k?.name || 'NIK Belum Terdaftar',
       department: pg.karyawanSnapshot?.department || k?.department || '-',
       level: pg.karyawanSnapshot?.level || k?.level || '-',
-      nomorSurat: pg.nomorSurat || '-',
+      nomorSurat: pg.nomorSurat || (pg.status === 'MENUNGGU' ? 'Baru Diajukan' : '-'),
       jenisCuti: pg.jenisCuti.join(' + '),
       mulaiCuti: pg.tanggalMulaiCuti,
       targetOnsite: pg.tanggalAktif,
@@ -134,6 +134,7 @@ export function buildMonitoringRows(
       reminderLabel: ev.reminderLabel,
       statusOnsite: ev.status,
       durasi: pg.totalHari,
+      statusPengajuan: pg.status,
       pengajuanRef: pg,
     });
   }

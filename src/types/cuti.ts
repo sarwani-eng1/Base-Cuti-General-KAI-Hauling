@@ -202,6 +202,7 @@ export interface MonitoringCutiRow {
   reminderLabel: string;
   statusOnsite: StatusMonitoringOnsite;
   durasi: number;
+  statusPengajuan?: StatusPengajuan;
   pengajuanRef?: PengajuanCuti;
 }
 
@@ -254,6 +255,7 @@ export interface LogPengirimanForm {
 export type NavRoute =
   | 'beranda'
   | 'data-cuti'
+  | 'notifikasi'
   | 'monitoring-cuti'
   | 'roster-cuti'
   | 'jatuh-tempo'

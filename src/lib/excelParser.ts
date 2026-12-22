@@ -30,10 +30,10 @@ export interface ParseResult<T> {
 }
 
 const SENSITIVE_KEYWORDS = [
-  'ktp', 'nikktp', 'noktp', 'kk', 'nokk', 'npwp', 'rekening', 'bank', 'bpjs', 'agama', 'religion', 'alamat', 'address',
+  'ktp', 'nikktp', 'noktp', 'kk', 'nokk', 'npwp', 'rekening', 'bank', 'bpjs', 'agama', 'religion',
 ];
 
-/** Membaca data_karyawan.xlsx di browser — HANYA menyimpan 13 kolom yang diizinkan */
+/** Membaca data_karyawan.xlsx di browser — menyaring kolom sensitif (KTP, KK, NPWP, rekening, BPJS, agama) */
 export async function parseKaryawanExcel(file: File): Promise<ParseResult<Karyawan>> {
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: 'array', cellDates: true });
@@ -45,7 +45,7 @@ export async function parseKaryawanExcel(file: File): Promise<ParseResult<Karyaw
   if (rawRows.length > 0) {
     for (const col of Object.keys(rawRows[0])) {
       const nk = normKey(col);
-      if (nk === 'nik') continue;
+      if (nk === 'nik' || nk.includes('alamat') || nk.includes('address')) continue;
       if (SENSITIVE_KEYWORDS.some((kw) => nk.includes(kw))) {
         ignoredSensitiveColumns.push(col);
       }
@@ -89,6 +89,14 @@ export async function parseKaryawanExcel(file: File): Promise<ParseResult<Karyaw
       poh: String(pickValue(raw, ['POH', 'Point of Hire', 'Penerimaan'])).trim(),
       area: String(pickValue(raw, ['Area', 'Site', 'Lokasi'])).trim(),
       phone: String(pickValue(raw, ['Phone', 'No Telp', 'No HP', 'Telepon', 'Phone Number'])).trim(),
+      alamat: String(
+        pickValue(raw, ['Alamat', 'Alamat Rumah', 'Alamat Domisili', 'Alamat KTP', 'Address', 'Street Address'])
+      ).trim(),
+      kecamatan: String(pickValue(raw, ['Kecamatan', 'District', 'Kec'])).trim(),
+      kabupaten: String(
+        pickValue(raw, ['Kabupaten', 'Kota', 'Kab/Kota', 'Kabupaten/Kota', 'Kabupaten Kota', 'City', 'Regency', 'Kab'])
+      ).trim(),
+      provinsi: String(pickValue(raw, ['Provinsi', 'Propinsi', 'Province', 'Prov'])).trim(),
       emergencyNama1: String(
         pickValue(raw, ['Emergency Nama 1', 'Emergency Name 1', 'Kontak Darurat 1', 'Nama Emergency 1'])
       ).trim(),

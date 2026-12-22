@@ -186,14 +186,13 @@ export function buildMonitoringRows(
 }
 
 /** Kode sel untuk kalender Roster Cuti */
-export type RosterCellCode = 'O' | 'C' | 'M' | 'T' | 'L';
+export type RosterCellCode = 'O' | 'C' | 'M' | 'T';
 
 export interface RosterRow {
   karyawan: Karyawan;
   days: RosterCellCode[]; // panjang = jumlah hari dalam bulan (index 0 = tgl 1)
   totalCutiHari: number;
   totalMenungguHari: number;
-  totalTelatHari: number;
 }
 
 export interface RosterMatrixResult {
@@ -201,7 +200,7 @@ export interface RosterMatrixResult {
   month: number; // 1..12
   daysInMonth: number;
   rows: RosterRow[];
-  dailyCounts: { cuti: number; menunggu: number; target: number; telat: number; onsite: number }[];
+  dailyCounts: { cuti: number; menunggu: number; target: number; onsite: number }[];
 }
 
 export function getMonthDays(year: number, month: number): number {
@@ -268,7 +267,6 @@ export function buildRosterMatrix(
     cuti: 0,
     menunggu: 0,
     target: 0,
-    telat: 0,
     onsite: 0,
   }));
 
@@ -277,10 +275,8 @@ export function buildRosterMatrix(
     const evs = eventsByNik.get(k.nik.trim().toLowerCase()) || [];
 
     for (const ev of evs) {
-      // Cepat lewati event yang di luar bulan ini (kecuali terlambat onsite)
-      const isLateOpen = ev.status === 'APPROVED' && !ev.aktual && ev.target && ev.target < hariIni;
-      if (ev.end < monthStart && !isLateOpen) continue;
-      if (ev.start > monthEnd) continue;
+      // Cepat lewati event yang berada di luar bulan ini
+      if (ev.end < monthStart || ev.start > monthEnd) continue;
 
       for (let d = 1; d <= daysInMonth; d += 1) {
         const iso = `${ymPrefix}-${pad2(d)}`;
@@ -291,8 +287,6 @@ export function buildRosterMatrix(
             days[idx] = 'T';
           } else if (iso >= ev.start && iso < ev.end) {
             days[idx] = 'C';
-          } else if (isLateOpen && iso > ev.target && iso <= hariIni) {
-            if (days[idx] === 'O') days[idx] = 'L';
           }
         } else if (ev.status === 'WAITING') {
           if (iso >= ev.start && iso <= ev.end && days[idx] === 'O') {
@@ -304,7 +298,6 @@ export function buildRosterMatrix(
 
     let totalCutiHari = 0;
     let totalMenungguHari = 0;
-    let totalTelatHari = 0;
 
     days.forEach((code, idx) => {
       if (code === 'C') {
@@ -316,9 +309,6 @@ export function buildRosterMatrix(
       } else if (code === 'T') {
         dailyCounts[idx].target += 1;
         dailyCounts[idx].onsite += 1;
-      } else if (code === 'L') {
-        totalTelatHari += 1;
-        dailyCounts[idx].telat += 1;
       } else {
         dailyCounts[idx].onsite += 1;
       }
@@ -329,7 +319,6 @@ export function buildRosterMatrix(
       days,
       totalCutiHari,
       totalMenungguHari,
-      totalTelatHari,
     };
   });
 

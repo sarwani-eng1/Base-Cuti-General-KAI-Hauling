@@ -12,7 +12,7 @@ export interface AdminUser {
   updatedAt?: string;
 }
 
-/** 13 kolom minimal yang diizinkan dari data_karyawan.xlsx */
+/** Kolom yang diambil dari data_karyawan.xlsx (tanpa KTP, KK, NPWP, rekening, BPJS, agama) */
 export interface Karyawan {
   nik: string;
   name: string;
@@ -25,9 +25,23 @@ export interface Karyawan {
   poh: string;
   area: string;
   phone: string;
+  alamat?: string;
+  kecamatan?: string;
+  kabupaten?: string;
+  provinsi?: string;
   emergencyNama1: string;
   emergencyTelepon1: string;
   updatedAt?: string;
+}
+
+export function formatAlamatKaryawan(
+  k: Pick<Partial<Karyawan>, 'alamat' | 'kecamatan' | 'kabupaten' | 'provinsi'> | null | undefined
+): string {
+  if (!k) return '';
+  return [k.alamat, k.kecamatan, k.kabupaten, k.provinsi]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean)
+    .join(', ');
 }
 
 export interface RiwayatCuti {

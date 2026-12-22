@@ -18,7 +18,7 @@
     },
     "Karyawan": {
       "title": "Karyawan",
-      "description": "Data minimal karyawan hasil impor data_karyawan.xlsx (tanpa KTP, KK, NPWP, rekening, BPJS, agama, alamat rumah).",
+      "description": "Data karyawan hasil impor data_karyawan.xlsx (tanpa KTP, KK, NPWP, rekening, BPJS, agama).",
       "type": "object",
       "properties": {
         "nik": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9._-]+$" },
@@ -32,6 +32,10 @@
         "poh": { "type": "string", "maxLength": 100 },
         "area": { "type": "string", "maxLength": 100 },
         "phone": { "type": "string", "maxLength": 40 },
+        "alamat": { "type": "string", "maxLength": 200 },
+        "kecamatan": { "type": "string", "maxLength": 100 },
+        "kabupaten": { "type": "string", "maxLength": 100 },
+        "provinsi": { "type": "string", "maxLength": 100 },
         "emergencyNama1": { "type": "string", "maxLength": 120 },
         "emergencyTelepon1": { "type": "string", "maxLength": 40 },
         "updatedAt": { "type": "string", "format": "date-time" }

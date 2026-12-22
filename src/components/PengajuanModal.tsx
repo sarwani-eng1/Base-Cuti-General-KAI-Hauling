@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import {
   DEFAULT_SARANA_LEG,
   LABEL_PERINGATAN,
+  formatAlamatKaryawan,
   type JenisCutiItem,
   type JenisTiket,
   type Karyawan,
@@ -59,11 +60,26 @@ export function PengajuanModal({
   const [saranaBerangkat, setSaranaBerangkat] = useState<SaranaLeg>({ ...DEFAULT_SARANA_LEG });
   const [saranaKembali, setSaranaKembali] = useState<SaranaLeg>({ ...DEFAULT_SARANA_LEG });
   const [saving, setSaving] = useState(false);
+  const lastAutoNikRef = useRef('');
 
   const karyawan = useMemo(
     () => karyawanList.find((k) => k.nik.trim().toLowerCase() === nik.trim().toLowerCase()) || null,
     [karyawanList, nik]
   );
+
+  // Otomatis isi alamat gabungan (alamat, kecamatan, kabupaten, provinsi) dan No. HP saat NIK cocok
+  useEffect(() => {
+    const matchedNik = karyawan?.nik.trim().toLowerCase() || '';
+    if (matchedNik && matchedNik !== lastAutoNikRef.current) {
+      setAlamatSaatCuti(formatAlamatKaryawan(karyawan).slice(0, 300));
+      setTelpSaatCuti(karyawan?.phone || '');
+      lastAutoNikRef.current = matchedNik;
+    } else if (!matchedNik && lastAutoNikRef.current) {
+      setAlamatSaatCuti('');
+      setTelpSaatCuti('');
+      lastAutoNikRef.current = '';
+    }
+  }, [karyawan]);
 
   const pengganti = useMemo(
     () =>
@@ -155,6 +171,9 @@ export function PengajuanModal({
       });
       setNik('');
       setNikPengganti('');
+      setAlamatSaatCuti('');
+      setTelpSaatCuti('');
+      lastAutoNikRef.current = '';
       onClose();
     } finally {
       setSaving(false);
@@ -401,14 +420,19 @@ export function PengajuanModal({
             </div>
             <div className="md:col-span-2">
               <label className={labelCls}>Alamat Saat Cuti</label>
-              <input value={alamatSaatCuti} onChange={(e) => setAlamatSaatCuti(e.target.value)} className={fieldCls} />
+              <input
+                value={alamatSaatCuti}
+                onChange={(e) => setAlamatSaatCuti(e.target.value)}
+                placeholder="Otomatis terisi (alamat, kecamatan, kabupaten, provinsi) saat NIK cocok"
+                className={fieldCls}
+              />
             </div>
             <div>
               <label className={labelCls}>No. Telp Saat Cuti</label>
               <input
                 value={telpSaatCuti}
                 onChange={(e) => setTelpSaatCuti(e.target.value)}
-                placeholder={karyawan?.phone || ''}
+                placeholder="Otomatis terisi dari NIK"
                 className={`${fieldCls} font-mono`}
               />
             </div>

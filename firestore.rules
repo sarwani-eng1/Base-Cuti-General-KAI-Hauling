@@ -98,6 +98,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'nik', 'name', 'jobTitle', 'department', 'section', 'level',
           'golongan', 'doh', 'poh', 'area', 'phone',
+          'alamat', 'kecamatan', 'kabupaten', 'provinsi',
           'emergencyNama1', 'emergencyTelepon1', 'updatedAt'
         ])
         && isValidId(data.nik)
@@ -112,6 +113,10 @@ service cloud.firestore {
         && isOptStrMax(data, 'poh', 100)
         && isOptStrMax(data, 'area', 100)
         && isOptStrMax(data, 'phone', 40)
+        && isOptStrMax(data, 'alamat', 200)
+        && isOptStrMax(data, 'kecamatan', 100)
+        && isOptStrMax(data, 'kabupaten', 100)
+        && isOptStrMax(data, 'provinsi', 100)
         && isOptStrMax(data, 'emergencyNama1', 120)
         && isOptStrMax(data, 'emergencyTelepon1', 40)
         && data.updatedAt is timestamp;

@@ -96,9 +96,10 @@ export function ImporDataView({ onImportComplete, onNotify }: Props) {
         <ShieldCheck className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
         <div className="text-xs text-slate-600 leading-relaxed">
           <span className="font-semibold text-slate-900">Penyaringan Privasi Otomatis:</span> Dari{' '}
-          <span className="font-mono">data_karyawan.xlsx</span>, hanya 13 kolom yang diambil (NIK, Name, Job Title,
-          Department, Section, Level, Golongan, DOH, POH, Area, Phone, Emergency Nama 1, Emergency Telepon 1). Kolom{' '}
-          <strong>KTP, KK, NPWP, rekening, BPJS, agama, dan alamat rumah</strong> selalu dibuang sebelum masuk Firestore.
+          <span className="font-mono">data_karyawan.xlsx</span>, sistem mengambil NIK, Name, Job Title,
+          Department, Section, Level, Golongan, DOH, POH, Area, Phone, Alamat, Kecamatan, Kabupaten, Provinsi,
+          Emergency Nama 1, dan Emergency Telepon 1 agar formulir cuti terisi otomatis. Kolom sensitif{' '}
+          <strong>KTP, KK, NPWP, rekening, BPJS, dan agama</strong> selalu dibuang sebelum masuk Firestore.
         </div>
       </div>
 

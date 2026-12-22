@@ -19,7 +19,6 @@ const CELL_STYLE: Record<RosterCellCode, string> = {
   C: 'bg-karunia-700 text-white font-semibold',
   M: 'bg-amber-300 text-slate-900 font-semibold',
   T: 'bg-sky-700 text-white font-semibold',
-  L: 'bg-red-600 text-white font-semibold',
 };
 
 export function RosterCutiView({
@@ -68,9 +67,7 @@ export function RosterCutiView({
     if (!onlyActive) return full;
     return {
       ...full,
-      rows: full.rows.filter(
-        (r) => r.totalCutiHari > 0 || r.totalMenungguHari > 0 || r.totalTelatHari > 0
-      ),
+      rows: full.rows.filter((r) => r.totalCutiHari > 0 || r.totalMenungguHari > 0),
     };
   }, [filteredKaryawan, pengajuanList, riwayatList, year, month, onlyActive]);
 
@@ -109,7 +106,6 @@ export function RosterCutiView({
       ...Array.from({ length: matrix.daysInMonth }, (_, i) => String(i + 1)),
       'Total Cuti',
       'Total Menunggu',
-      'Total Mundur',
     ];
     const csvRows = [
       header.join(','),
@@ -119,10 +115,9 @@ export function RosterCutiView({
           `"${r.karyawan.name}"`,
           `"${r.karyawan.department}"`,
           `"${r.karyawan.level}"`,
-          ...r.days,
+          ...r.days.map((c) => (c === 'O' ? '' : c)),
           r.totalCutiHari,
           r.totalMenungguHari,
-          r.totalTelatHari,
         ].join(',')
       ),
     ];
@@ -217,16 +212,8 @@ export function RosterCutiView({
             Target Onsite
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-4 h-4 rounded-sm bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
-              L
-            </span>
-            Mundur Onsite
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-4 h-4 rounded-sm border border-slate-200 text-slate-400 text-[10px] flex items-center justify-center">
-              ·
-            </span>
-            Onsite / Kerja
+            <span className="w-4 h-4 rounded-sm border border-slate-200 bg-white flex items-center justify-center" />
+            Onsite / Kosong
           </span>
         </div>
       </div>
@@ -341,13 +328,11 @@ export function RosterCutiView({
                               ? 'Menunggu Persetujuan'
                               : code === 'T'
                                 ? 'Target Kembali Onsite'
-                                : code === 'L'
-                                  ? 'Mundur / Lewat Target Onsite'
-                                  : 'Onsite / Kerja'
+                                : 'Onsite / Kerja'
                         }`}
                         className={`text-center font-mono text-[10px] border-r border-slate-100 py-2 ${CELL_STYLE[code]}`}
                       >
-                        {code === 'O' ? '·' : code}
+                        {code === 'O' ? '' : code}
                       </td>
                     ))}
                     <td className="text-center font-mono tabular-nums text-[11px] font-semibold text-slate-800 px-2">
@@ -371,22 +356,6 @@ export function RosterCutiView({
                       }`}
                     >
                       {dc.cuti || 0}
-                    </td>
-                  ))}
-                  <td />
-                </tr>
-                <tr className="bg-slate-50 border-t border-slate-100 font-mono text-[10px]">
-                  <td className="sticky left-0 z-10 bg-slate-50 py-2 px-3 font-sans font-semibold text-red-700 border-r border-slate-200">
-                    Total Mundur Onsite
-                  </td>
-                  {matrix.dailyCounts.map((dc, idx) => (
-                    <td
-                      key={idx}
-                      className={`text-center py-2 border-r border-slate-100 tabular-nums font-semibold ${
-                        dc.telat > 0 ? 'text-red-700' : 'text-slate-400'
-                      }`}
-                    >
-                      {dc.telat || 0}
                     </td>
                   ))}
                   <td />

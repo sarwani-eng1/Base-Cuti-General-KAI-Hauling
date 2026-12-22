@@ -491,7 +491,7 @@ export async function generateAndDownloadRosterPdf(
       color: ink,
     });
     page.drawText(
-      `PERIODE: ${monthLabel.toUpperCase()}  |  SITE ${pengaturan.siteName} (${pengaturan.jobsite})  |  Keterangan: C = Cuti Approved, M = Menunggu, T = Target Onsite, L = Mundur Onsite`,
+      `PERIODE: ${monthLabel.toUpperCase()}  |  SITE ${pengaturan.siteName} (${pengaturan.jobsite})  |  Keterangan: C = Cuti Approved, M = Menunggu, T = Target Onsite`,
       { x: 28, y: y - 13, size: 7, font, color: muted }
     );
     y -= 28;
@@ -524,17 +524,14 @@ export async function generateAndDownloadRosterPdf(
     row.days.forEach((code, idx) => {
       const x = 28 + leftW + idx * cellW;
       if (code === 'C') {
-        page.drawRectangle({ x: x + 0.5, y: y - 11.5, width: cellW - 1, height: 12, color: rgb(0.11, 0.31, 0.85) });
+        page.drawRectangle({ x: x + 0.5, y: y - 11.5, width: cellW - 1, height: 12, color: rgb(0.055, 0.435, 0.173) });
         page.drawText('C', { x: x + cellW / 2 - 2.2, y: y - 8.5, size: 6, font: bold, color: rgb(1, 1, 1) });
       } else if (code === 'M') {
         page.drawRectangle({ x: x + 0.5, y: y - 11.5, width: cellW - 1, height: 12, color: rgb(0.95, 0.78, 0.35) });
         page.drawText('M', { x: x + cellW / 2 - 2.5, y: y - 8.5, size: 6, font: bold, color: ink });
       } else if (code === 'T') {
-        page.drawRectangle({ x: x + 0.5, y: y - 11.5, width: cellW - 1, height: 12, color: rgb(0.1, 0.58, 0.34) });
+        page.drawRectangle({ x: x + 0.5, y: y - 11.5, width: cellW - 1, height: 12, color: rgb(0.012, 0.412, 0.631) });
         page.drawText('T', { x: x + cellW / 2 - 2, y: y - 8.5, size: 6, font: bold, color: rgb(1, 1, 1) });
-      } else if (code === 'L') {
-        page.drawRectangle({ x: x + 0.5, y: y - 11.5, width: cellW - 1, height: 12, color: rgb(0.84, 0.16, 0.16) });
-        page.drawText('L', { x: x + cellW / 2 - 2, y: y - 8.5, size: 6, font: bold, color: rgb(1, 1, 1) });
       }
     });
     y -= 13;

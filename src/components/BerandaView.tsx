@@ -575,7 +575,7 @@ export function BerandaView({
                     Privasi &amp; Akses Terbatas
                   </h3>
                   <p className="text-sm text-slate-300 leading-relaxed">
-                    KTP, KK, NPWP, rekening, BPJS, agama, dan alamat rumah tidak disimpan di sistem. Seluruh data karyawan hanya dapat diakses oleh akun superadmin dan email admin terdaftar.
+                    KTP, KK, NPWP, rekening, BPJS, dan agama tidak disimpan di sistem. Seluruh data karyawan hanya dapat diakses oleh akun superadmin dan email admin terdaftar.
                   </p>
                 </div>
                 <div className="pt-4 border-t border-white/10 text-xs text-karunia-100/90 flex items-center justify-between gap-4">

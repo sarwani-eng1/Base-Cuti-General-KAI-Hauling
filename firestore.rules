@@ -144,7 +144,7 @@ service cloud.firestore {
         && data.importedAt is timestamp;
     }
 
-    function isValidPengajuanCuti(data) {
+    function isValidPengajuanKeys(data) {
       return data.keys().hasAll([
           'nik', 'tanggalPengajuan', 'status', 'sumber', 'jenisCuti',
           'tanggalMulaiCuti', 'totalHari', 'createdAt', 'updatedAt'
@@ -159,32 +159,43 @@ service cloud.firestore {
           'plafonTiket', 'saranaBerangkat', 'saranaKembali', 'kalkulasi', 'peringatan',
           'googleFormResponseId', 'catatanAdmin', 'aktualOnsite', 'catatanOnsite', 'kodeUnduh',
           'disetujuiOleh', 'disetujuiPada', 'createdAt', 'updatedAt'
-        ])
-        && isStrMax(data.nik, 40)
-        && isOptStrMax(data, 'nomorSurat', 80)
-        && isOptNum(data, 'urutanNomor')
-        && isOptNum(data, 'tahunNomor')
+        ]);
+    }
+
+    function isValidPengajuanCore(data) {
+      return isStrMax(data.nik, 40)
         && isStrMax(data.tanggalPengajuan, 10)
         && data.status in ['MENUNGGU', 'APPROVED', 'REJECTED']
         && data.sumber in ['google_form', 'manual_admin']
+        && data.jenisCuti is list
+        && data.jenisCuti.size() >= 1
+        && data.jenisCuti.size() <= 5
+        && isStrMax(data.tanggalMulaiCuti, 10)
+        && data.totalHari is number
+        && data.totalHari >= 0
+        && data.totalHari <= 366
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPengajuanDetails(data) {
+      return isOptStrMax(data, 'nomorSurat', 80)
+        && isOptNum(data, 'urutanNomor')
+        && isOptNum(data, 'tahunNomor')
         && isOptBool(data, 'nikDitemukan')
         && isOptMap(data, 'karyawanSnapshot')
         && isOptStrMax(data, 'nikPengganti', 40)
         && isOptBool(data, 'penggantiDitemukan')
         && isOptMap(data, 'penggantiSnapshot')
-        && data.jenisCuti is list && data.jenisCuti.size() >= 1 && data.jenisCuti.size() <= 5
-        && data.jenisCuti[0] is string
-        && isStrMax(data.tanggalMulaiCuti, 10)
         && isOptNum(data, 'hariPeriodik')
         && isOptNum(data, 'hariTahunan')
         && isOptNum(data, 'hariIjinMelahirkan')
         && isOptNum(data, 'hariPerjalanan')
-        && data.totalHari is number && data.totalHari >= 0 && data.totalHari <= 366
         && isOptStrMax(data, 'tanggalAktif', 10)
         && isOptStrMax(data, 'alasanPerubahan', 500)
         && isOptStrMax(data, 'lokasiTujuan', 160)
         && isOptStrMax(data, 'transportasi', 100)
-        && (!( 'fasilitasRumah' in data) || data.fasilitasRumah in ['Ya', 'Tidak', ''])
+        && (!('fasilitasRumah' in data) || data.fasilitasRumah in ['Ya', 'Tidak', ''])
         && isOptStrMax(data, 'alamatSaatCuti', 300)
         && isOptStrMax(data, 'telpSaatCuti', 40)
         && isOptStrMax(data, 'kepentingan', 200)
@@ -204,9 +215,13 @@ service cloud.firestore {
         && isOptStrMax(data, 'catatanOnsite', 300)
         && isOptStrMax(data, 'kodeUnduh', 120)
         && isOptStrMax(data, 'disetujuiOleh', 128)
-        && isOptStrMax(data, 'disetujuiPada', 30)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && isOptStrMax(data, 'disetujuiPada', 30);
+    }
+
+    function isValidPengajuanCuti(data) {
+      return isValidPengajuanKeys(data)
+        && isValidPengajuanCore(data)
+        && isValidPengajuanDetails(data);
     }
 
     function isValidDokumenSiapUnduh(data) {

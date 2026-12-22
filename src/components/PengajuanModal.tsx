@@ -44,7 +44,8 @@ function formatSaveError(err: unknown): string {
       const op = parsed.operationType || 'write';
       const target = parsed.path || 'pengajuanCuti';
       if (msg.toLowerCase().includes('permission')) {
-        return `Akses ditolak (${op} → ${target}, akun: ${email}${parsed.authInfo?.emailVerified === false ? ' [belum terverifikasi]' : ''}). Detail: ${msg}`;
+        const verified = String(parsed.authInfo?.emailVerified);
+        return `Akses ditolak (${op} → ${target}, akun: ${email}, verified: ${verified}). Detail: ${msg}`;
       }
       if (msg.toLowerCase().includes('index')) {
         return 'Query database membutuhkan indeks. Silakan coba simpan ulang.';

@@ -27,7 +27,7 @@ service cloud.firestore {
       return id is string
         && id.size() >= 1
         && id.size() <= 128
-        && id.matches('^[a-zA-Z0-9._\\-]+$');
+        && id.matches('^[a-zA-Z0-9._-]+$');
     }
 
     function isValidEmailId(id) {

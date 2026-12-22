@@ -45,6 +45,33 @@ function tsToISO(val: unknown): string {
   return '';
 }
 
+function isStructuredFirestoreError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  try {
+    const parsed = JSON.parse(err.message) as { operationType?: unknown; error?: unknown };
+    return Boolean(parsed && typeof parsed.operationType === 'string' && typeof parsed.error === 'string');
+  } catch {
+    return false;
+  }
+}
+
+function cleanStr(val: unknown, maxLen: number): string {
+  return String(val ?? '').slice(0, maxLen);
+}
+
+function cleanSaranaLeg(leg?: Partial<SaranaLeg>): SaranaLeg {
+  return {
+    travelTanggal: cleanStr(leg?.travelTanggal, 10),
+    travelPukul: cleanStr(leg?.travelPukul, 20),
+    travelDari: cleanStr(leg?.travelDari, 120),
+    travelTujuan: cleanStr(leg?.travelTujuan, 120),
+    pesawatTanggal: cleanStr(leg?.pesawatTanggal, 10),
+    pesawatPukul: cleanStr(leg?.pesawatPukul, 20),
+    pesawatDari: cleanStr(leg?.pesawatDari, 120),
+    pesawatTujuan: cleanStr(leg?.pesawatTujuan, 120),
+  };
+}
+
 export function sanitizeDocId(raw: string): string {
   return raw
     .trim()
@@ -592,72 +619,84 @@ export async function createPengajuanCuti(
       adaMenungguLain,
     });
 
+    const safeJenis = input.jenisCuti
+      .map((j) => String(j || '').trim())
+      .filter(Boolean)
+      .slice(0, 5) as JenisCutiItem[];
+    const safeFasilitas: 'Ya' | 'Tidak' | '' =
+      input.fasilitasRumah === 'Ya' || input.fasilitasRumah === 'Tidak' ? input.fasilitasRumah : 'Tidak';
+    const safeRute: 'OW' | 'VV' | '' =
+      input.ruteTiket === 'OW' || input.ruteTiket === 'VV' ? input.ruteTiket : 'VV';
+    const safeSumber: 'google_form' | 'manual_admin' =
+      input.sumber === 'google_form' ? 'google_form' : 'manual_admin';
+    const safeTotalHari = Math.max(0, Math.min(366, Math.round(Number(kalkulasi.totalHari) || 0)));
+
     const payload = {
       nomorSurat: '',
       urutanNomor: 0,
-      tahunNomor: Number((input.tanggalPengajuan || todayISO()).slice(0, 4)),
-      tanggalPengajuan: (input.tanggalPengajuan || todayISO()).slice(0, 10),
+      tahunNomor: Number((input.tanggalPengajuan || todayISO()).slice(0, 4)) || new Date().getFullYear(),
+      tanggalPengajuan: cleanStr(input.tanggalPengajuan || todayISO(), 10),
       status: 'MENUNGGU' as StatusPengajuan,
-      sumber: input.sumber || 'manual_admin',
-      nik: cleanNik.slice(0, 40),
+      sumber: safeSumber,
+      nik: cleanStr(cleanNik, 40),
       nikDitemukan: Boolean(karyawan),
       karyawanSnapshot: karyawan
         ? {
-            nik: karyawan.nik,
-            name: karyawan.name,
-            jobTitle: karyawan.jobTitle,
-            department: karyawan.department,
-            section: karyawan.section,
-            level: karyawan.level,
-            golongan: karyawan.golongan,
-            doh: karyawan.doh,
-            poh: karyawan.poh,
-            area: karyawan.area,
-            phone: karyawan.phone,
-            alamat: karyawan.alamat || '',
-            kecamatan: karyawan.kecamatan || '',
-            kabupaten: karyawan.kabupaten || '',
-            provinsi: karyawan.provinsi || '',
-            emergencyNama1: karyawan.emergencyNama1,
-            emergencyTelepon1: karyawan.emergencyTelepon1,
+            nik: cleanStr(karyawan.nik, 40),
+            name: cleanStr(karyawan.name, 140),
+            jobTitle: cleanStr(karyawan.jobTitle, 120),
+            department: cleanStr(karyawan.department, 100),
+            section: cleanStr(karyawan.section, 100),
+            level: cleanStr(karyawan.level, 50),
+            golongan: cleanStr(karyawan.golongan, 40),
+            doh: cleanStr(karyawan.doh, 10),
+            poh: cleanStr(karyawan.poh, 100),
+            area: cleanStr(karyawan.area, 100),
+            phone: cleanStr(karyawan.phone, 40),
+            alamat: cleanStr(karyawan.alamat, 200),
+            kecamatan: cleanStr(karyawan.kecamatan, 100),
+            kabupaten: cleanStr(karyawan.kabupaten, 100),
+            provinsi: cleanStr(karyawan.provinsi, 100),
+            emergencyNama1: cleanStr(karyawan.emergencyNama1, 120),
+            emergencyTelepon1: cleanStr(karyawan.emergencyTelepon1, 40),
           }
         : {},
-      nikPengganti: cleanPengganti.slice(0, 40),
+      nikPengganti: cleanStr(cleanPengganti, 40),
       penggantiDitemukan: cleanPengganti ? Boolean(pengganti) : false,
       penggantiSnapshot: pengganti
         ? {
-            nik: pengganti.nik,
-            name: pengganti.name,
-            jobTitle: pengganti.jobTitle,
-            department: pengganti.department,
+            nik: cleanStr(pengganti.nik, 40),
+            name: cleanStr(pengganti.name, 140),
+            jobTitle: cleanStr(pengganti.jobTitle, 120),
+            department: cleanStr(pengganti.department, 100),
           }
         : {},
-      jenisCuti: input.jenisCuti.length > 0 ? input.jenisCuti : (['Periodik'] as JenisCutiItem[]),
-      tanggalMulaiCuti: input.tanggalMulaiCuti.slice(0, 10),
-      hariPeriodik: Number(input.hariPeriodik) || 0,
-      hariTahunan: Number(input.hariTahunan) || 0,
-      hariIjinMelahirkan: Number(input.hariIjinMelahirkan) || 0,
-      hariPerjalanan: Number(input.hariPerjalanan) || 0,
-      totalHari: kalkulasi.totalHari,
-      tanggalAktif: kalkulasi.tanggalAktif,
-      alasanPerubahan: (input.alasanPerubahan || '').slice(0, 500),
-      lokasiTujuan: (input.lokasiTujuan || '').slice(0, 160),
-      transportasi: (input.transportasi || '').slice(0, 100),
-      fasilitasRumah: input.fasilitasRumah || 'Tidak',
-      alamatSaatCuti: (input.alamatSaatCuti || formatAlamatKaryawan(karyawan)).slice(0, 300),
-      telpSaatCuti: (input.telpSaatCuti || karyawan?.phone || '').slice(0, 40),
-      kepentingan: (input.kepentingan || 'Cuti ' + input.jenisCuti.join(' & ')).slice(0, 200),
-      tanggalPemesananTiket: (input.tanggalPemesananTiket || '').slice(0, 10),
-      tanggalBerangkat: (input.tanggalBerangkat || '').slice(0, 10),
-      jurusan: (input.jurusan || '').slice(0, 160),
-      jenisTiket: input.jenisTiket || 'Sesuai POH',
-      ruteTiket: input.ruteTiket || 'VV',
-      plafonTiket: (input.plafonTiket || '').slice(0, 80),
-      saranaBerangkat: { ...DEFAULT_SARANA_LEG, ...(input.saranaBerangkat || {}) },
-      saranaKembali: { ...DEFAULT_SARANA_LEG, ...(input.saranaKembali || {}) },
+      jenisCuti: safeJenis.length > 0 ? safeJenis : (['Periodik'] as JenisCutiItem[]),
+      tanggalMulaiCuti: cleanStr(input.tanggalMulaiCuti, 10),
+      hariPeriodik: Math.max(0, Number(input.hariPeriodik) || 0),
+      hariTahunan: Math.max(0, Number(input.hariTahunan) || 0),
+      hariIjinMelahirkan: Math.max(0, Number(input.hariIjinMelahirkan) || 0),
+      hariPerjalanan: Math.max(0, Number(input.hariPerjalanan) || 0),
+      totalHari: safeTotalHari,
+      tanggalAktif: cleanStr(kalkulasi.tanggalAktif, 10),
+      alasanPerubahan: cleanStr(input.alasanPerubahan, 500),
+      lokasiTujuan: cleanStr(input.lokasiTujuan, 160),
+      transportasi: cleanStr(input.transportasi, 100),
+      fasilitasRumah: safeFasilitas,
+      alamatSaatCuti: cleanStr(input.alamatSaatCuti || formatAlamatKaryawan(karyawan), 300),
+      telpSaatCuti: cleanStr(input.telpSaatCuti || karyawan?.phone, 40),
+      kepentingan: cleanStr(input.kepentingan || 'Cuti ' + input.jenisCuti.join(' & '), 200),
+      tanggalPemesananTiket: cleanStr(input.tanggalPemesananTiket, 10),
+      tanggalBerangkat: cleanStr(input.tanggalBerangkat, 10),
+      jurusan: cleanStr(input.jurusan, 160),
+      jenisTiket: cleanStr(input.jenisTiket || 'Sesuai POH', 40) as PengajuanCuti['jenisTiket'],
+      ruteTiket: safeRute,
+      plafonTiket: cleanStr(input.plafonTiket, 80),
+      saranaBerangkat: cleanSaranaLeg(input.saranaBerangkat),
+      saranaKembali: cleanSaranaLeg(input.saranaKembali),
       kalkulasi,
-      peringatan: kalkulasi.peringatan,
-      googleFormResponseId: (input.googleFormResponseId || '').slice(0, 120),
+      peringatan: Array.isArray(kalkulasi.peringatan) ? kalkulasi.peringatan.slice(0, 20) : [],
+      googleFormResponseId: cleanStr(input.googleFormResponseId, 120),
       catatanAdmin: '',
       disetujuiOleh: '',
       disetujuiPada: '',
@@ -678,6 +717,7 @@ export async function createPengajuanCuti(
       updatedAt: new Date().toISOString(),
     });
   } catch (error) {
+    if (isStructuredFirestoreError(error)) throw error;
     handleFirestoreError(error, OperationType.CREATE, `${path}/${docId}`);
   }
 }
@@ -802,6 +842,7 @@ export async function updatePengajuanCuti(
 
     return updatedDoc;
   } catch (error) {
+    if (isStructuredFirestoreError(error)) throw error;
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

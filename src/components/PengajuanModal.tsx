@@ -32,16 +32,24 @@ interface Props {
 function formatSaveError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err || 'Gagal menyimpan pengajuan.');
   try {
-    const parsed = JSON.parse(raw) as { error?: string; path?: string };
+    const parsed = JSON.parse(raw) as {
+      error?: string;
+      path?: string;
+      operationType?: string;
+      authInfo?: { email?: string | null; emailVerified?: boolean | null };
+    };
     if (parsed && typeof parsed.error === 'string') {
       const msg = parsed.error;
+      const email = parsed.authInfo?.email || 'tidak diketahui';
+      const op = parsed.operationType || 'write';
+      const target = parsed.path || 'pengajuanCuti';
       if (msg.toLowerCase().includes('permission')) {
-        return `Akses ditolak saat menyimpan data (${parsed.path || 'pengajuanCuti'}). Pastikan login dengan akun admin yang terdaftar.`;
+        return `Akses ditolak (${op} → ${target}, akun: ${email}${parsed.authInfo?.emailVerified === false ? ' [belum terverifikasi]' : ''}). Detail: ${msg}`;
       }
       if (msg.toLowerCase().includes('index')) {
         return 'Query database membutuhkan indeks. Silakan coba simpan ulang.';
       }
-      return msg;
+      return `${msg} (${op} → ${target})`;
     }
   } catch {
     // bukan JSON error

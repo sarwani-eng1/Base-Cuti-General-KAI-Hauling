@@ -1,0 +1,229 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Email superadmin dan admin terdaftar yang diizinkan login dan mengakses data cuti.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 128 },
+        "nama": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["superadmin", "admin"], "maxLength": 20 },
+        "aktif": { "type": "boolean" },
+        "catatan": { "type": "string", "maxLength": 200 },
+        "ditambahkanOleh": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "nama", "role", "aktif", "createdAt", "updatedAt"]
+    },
+    "Karyawan": {
+      "title": "Karyawan",
+      "description": "Data minimal karyawan hasil impor data_karyawan.xlsx (tanpa KTP, KK, NPWP, rekening, BPJS, agama, alamat rumah).",
+      "type": "object",
+      "properties": {
+        "nik": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9._-]+$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "jobTitle": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 100 },
+        "section": { "type": "string", "maxLength": 100 },
+        "level": { "type": "string", "maxLength": 50 },
+        "golongan": { "type": "string", "maxLength": 40 },
+        "doh": { "type": "string", "maxLength": 10 },
+        "poh": { "type": "string", "maxLength": 100 },
+        "area": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "emergencyNama1": { "type": "string", "maxLength": 120 },
+        "emergencyTelepon1": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nik", "name", "department", "level", "doh", "updatedAt"]
+    },
+    "RiwayatCuti": {
+      "title": "RiwayatCuti",
+      "description": "Riwayat cuti hasil impor data_cuti_terakhir.xlsx dengan kunci deterministik agar bebas duplikat.",
+      "type": "object",
+      "properties": {
+        "nik": { "type": "string", "maxLength": 40 },
+        "level": { "type": "string", "maxLength": 50 },
+        "requestDate": { "type": "string", "maxLength": 10 },
+        "leaveDate": { "type": "string", "maxLength": 10 },
+        "onJob": { "type": "string", "maxLength": 10 },
+        "durasi": { "type": "number" },
+        "cutiTahunan": { "type": "number" },
+        "status": { "type": "string", "maxLength": 40 },
+        "rawStatus": { "type": "string", "maxLength": 80 },
+        "sumber": { "type": "string", "maxLength": 30 },
+        "importedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nik", "requestDate", "leaveDate", "onJob", "durasi", "cutiTahunan", "status", "rawStatus", "sumber", "importedAt"]
+    },
+    "PengajuanCuti": {
+      "title": "PengajuanCuti",
+      "description": "Pengajuan cuti baru dari Google Form atau input admin beserta snapshot kalkulasi, tiket, sarana, dan nomor surat permanen.",
+      "type": "object",
+      "properties": {
+        "nomorSurat": { "type": "string", "maxLength": 80 },
+        "urutanNomor": { "type": "number" },
+        "tahunNomor": { "type": "number" },
+        "tanggalPengajuan": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["MENUNGGU", "APPROVED", "REJECTED"], "maxLength": 20 },
+        "sumber": { "type": "string", "enum": ["google_form", "manual_admin"], "maxLength": 30 },
+        "nik": { "type": "string", "maxLength": 40 },
+        "nikDitemukan": { "type": "boolean" },
+        "karyawanSnapshot": { "type": "object" },
+        "nikPengganti": { "type": "string", "maxLength": 40 },
+        "penggantiDitemukan": { "type": "boolean" },
+        "penggantiSnapshot": { "type": "object" },
+        "jenisCuti": { "type": "array" },
+        "tanggalMulaiCuti": { "type": "string", "maxLength": 10 },
+        "hariPeriodik": { "type": "number" },
+        "hariTahunan": { "type": "number" },
+        "hariIjinMelahirkan": { "type": "number" },
+        "hariPerjalanan": { "type": "number" },
+        "totalHari": { "type": "number" },
+        "tanggalAktif": { "type": "string", "maxLength": 10 },
+        "alasanPerubahan": { "type": "string", "maxLength": 500 },
+        "lokasiTujuan": { "type": "string", "maxLength": 160 },
+        "transportasi": { "type": "string", "maxLength": 100 },
+        "fasilitasRumah": { "type": "string", "enum": ["Ya", "Tidak"], "maxLength": 10 },
+        "alamatSaatCuti": { "type": "string", "maxLength": 300 },
+        "telpSaatCuti": { "type": "string", "maxLength": 40 },
+        "kepentingan": { "type": "string", "maxLength": 200 },
+        "tanggalPemesananTiket": { "type": "string", "maxLength": 10 },
+        "tanggalBerangkat": { "type": "string", "maxLength": 10 },
+        "jurusan": { "type": "string", "maxLength": 160 },
+        "jenisTiket": { "type": "string", "maxLength": 40 },
+        "ruteTiket": { "type": "string", "enum": ["OW", "VV", ""], "maxLength": 10 },
+        "plafonTiket": { "type": "string", "maxLength": 80 },
+        "saranaBerangkat": { "type": "object" },
+        "saranaKembali": { "type": "object" },
+        "kalkulasi": { "type": "object" },
+        "peringatan": { "type": "array" },
+        "googleFormResponseId": { "type": "string", "maxLength": 120 },
+        "catatanAdmin": { "type": "string", "maxLength": 500 },
+        "aktualOnsite": { "type": "string", "maxLength": 10 },
+        "catatanOnsite": { "type": "string", "maxLength": 300 },
+        "kodeUnduh": { "type": "string", "maxLength": 120 },
+        "disetujuiOleh": { "type": "string", "maxLength": 128 },
+        "disetujuiPada": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nik", "tanggalPengajuan", "status", "sumber", "jenisCuti", "tanggalMulaiCuti", "totalHari", "createdAt", "updatedAt"]
+    },
+    "DokumenSiapUnduh": {
+      "title": "DokumenSiapUnduh",
+      "description": "Salinan minimal pengajuan cuti yang sudah disetujui agar karyawan dapat mengunduh PDF Surat Cuti & Sarana dengan NIK dan Nomor Surat.",
+      "type": "object",
+      "properties": {
+        "kodeAkses": { "type": "string", "maxLength": 120 },
+        "nik": { "type": "string", "maxLength": 40 },
+        "nama": { "type": "string", "maxLength": 140 },
+        "nomorSurat": { "type": "string", "maxLength": 80 },
+        "siteName": { "type": "string", "maxLength": 60 },
+        "jobsite": { "type": "string", "maxLength": 60 },
+        "pengajuan": { "type": "object" },
+        "publishedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kodeAkses", "nik", "nama", "nomorSurat", "siteName", "jobsite", "pengajuan", "publishedAt"]
+    },
+    "LetterCounter": {
+      "title": "LetterCounter",
+      "description": "Penghitung urutan nomor surat cuti tahunan lintas departemen.",
+      "type": "object",
+      "properties": {
+        "tahun": { "type": "number" },
+        "lastNumber": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tahun", "lastNumber", "updatedAt"]
+    },
+    "Pengaturan": {
+      "title": "Pengaturan",
+      "description": "Parameter aturan cuti, pemetaan kode departemen, tautan Google Form, dan koordinat overlay PDF.",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string", "maxLength": 60 },
+        "jobsite": { "type": "string", "maxLength": 60 },
+        "linkGoogleForm": { "type": "string", "maxLength": 500 },
+        "siklusNonStaff": { "type": "number" },
+        "siklusStaff": { "type": "number" },
+        "hakPeriodik": { "type": "number" },
+        "hariPerjalananStandar": { "type": "number" },
+        "hakTahunan": { "type": "number" },
+        "batasHariPengajuan": { "type": "number" },
+        "kodeDepartemen": { "type": "object" },
+        "pdfKoordinatCuti": { "type": "object" },
+        "pdfKoordinatSarana": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siteName", "jobsite", "siklusNonStaff", "siklusStaff", "hakPeriodik", "hariPerjalananStandar", "hakTahunan", "updatedAt"]
+    },
+    "PublicConfig": {
+      "title": "PublicConfig",
+      "description": "Konfigurasi non-sensitif untuk halaman Beranda publik (hanya link Google Form dan info site).",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string", "maxLength": 60 },
+        "jobsite": { "type": "string", "maxLength": 60 },
+        "linkGoogleForm": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siteName", "jobsite", "linkGoogleForm", "updatedAt"]
+    },
+    "LogPengirimanForm": {
+      "title": "LogPengirimanForm",
+      "description": "Catatan jawaban Google Form yang gagal terkirim agar dapat dikirim ulang oleh admin.",
+      "type": "object",
+      "properties": {
+        "responseId": { "type": "string", "maxLength": 120 },
+        "nik": { "type": "string", "maxLength": 40 },
+        "statusKirim": { "type": "string", "enum": ["GAGAL", "SELESAI"], "maxLength": 20 },
+        "pesanError": { "type": "string", "maxLength": 500 },
+        "jumlahCoba": { "type": "number" },
+        "payload": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["responseId", "statusKirim", "jumlahCoba", "payload", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminEmail}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Daftar email admin terdaftar."
+    },
+    "/karyawan/{nik}": {
+      "schema": { "$ref": "#/entities/Karyawan" },
+      "description": "Master karyawan (13 kolom yang diizinkan saja)."
+    },
+    "/riwayatCuti/{riwayatId}": {
+      "schema": { "$ref": "#/entities/RiwayatCuti" },
+      "description": "Riwayat cuti impor Excel (bebas duplikat)."
+    },
+    "/pengajuanCuti/{pengajuanId}": {
+      "schema": { "$ref": "#/entities/PengajuanCuti" },
+      "description": "Pengajuan cuti baru dan nomor surat permanen."
+    },
+    "/dokumenSiapUnduh/{kodeAkses}": {
+      "schema": { "$ref": "#/entities/DokumenSiapUnduh" },
+      "description": "Dokumen PDF siap unduh karyawan (hanya get berdasarkan kode akses; list ditolak)."
+    },
+    "/counters/{tahun}": {
+      "schema": { "$ref": "#/entities/LetterCounter" },
+      "description": "Urutan nomor surat per tahun via transaksi."
+    },
+    "/pengaturan/{settingId}": {
+      "schema": { "$ref": "#/entities/Pengaturan" },
+      "description": "Pengaturan aturan cuti dan kode departemen."
+    },
+    "/publicConfig/{docId}": {
+      "schema": { "$ref": "#/entities/PublicConfig" },
+      "description": "Konfigurasi publik non-PII untuk Beranda."
+    },
+    "/logPengirimanForm/{logId}": {
+      "schema": { "$ref": "#/entities/LogPengirimanForm" },
+      "description": "Log kegagalan pengiriman Google Form untuk kirim ulang."
+    }
+  }
+}

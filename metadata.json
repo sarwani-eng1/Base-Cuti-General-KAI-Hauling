@@ -1,0 +1,6 @@
+{
+  "name": "Portal Cuti PT. Karunia Armada Indonesia",
+  "description": "Sistem pendataan cuti karyawan site IPR-SYR (Jobsite IP-Hauling) PT. Karunia Armada Indonesia dengan kalkulasi jatuh tempo otomatis, penomoran surat transaksi, impor Excel, dan cetak PDF resmi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

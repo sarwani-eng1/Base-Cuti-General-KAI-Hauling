@@ -1,0 +1,420 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function userEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9._\\-]+$');
+    }
+
+    function isValidEmailId(id) {
+      return id is string
+        && id.size() >= 5
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSuperAdmin() {
+      return isVerified() && userEmailLower() == 'sarwaniabdan2299@gmail.com';
+    }
+
+    function isRegisteredAdmin() {
+      return isVerified()
+        && exists(/databases/$(database)/documents/admins/$(userEmailLower()))
+        && get(/databases/$(database)/documents/admins/$(userEmailLower())).data.aktif == true;
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || isRegisteredAdmin();
+    }
+
+    // --- Validation Blueprints ---
+    function isStrMax(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isOptStrMax(data, key, maxLen) {
+      return !(key in data) || isStrMax(data[key], maxLen);
+    }
+
+    function isOptNum(data, key) {
+      return !(key in data) || data[key] is number;
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isOptMap(data, key) {
+      return !(key in data) || data[key] is map;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'nama', 'role', 'aktif', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'nama', 'role', 'aktif', 'catatan', 'ditambahkanOleh', 'createdAt', 'updatedAt'])
+        && isValidEmailId(data.email)
+        && isStrMax(data.nama, 120)
+        && data.role in ['superadmin', 'admin']
+        && data.aktif is bool
+        && isOptStrMax(data, 'catatan', 200)
+        && isOptStrMax(data, 'ditambahkanOleh', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKaryawan(data) {
+      return data.keys().hasAll(['nik', 'name', 'department', 'level', 'doh', 'updatedAt'])
+        && data.keys().hasOnly([
+          'nik', 'name', 'jobTitle', 'department', 'section', 'level',
+          'golongan', 'doh', 'poh', 'area', 'phone',
+          'emergencyNama1', 'emergencyTelepon1', 'updatedAt'
+        ])
+        && isValidId(data.nik)
+        && isStrMax(data.nik, 40)
+        && isStrMax(data.name, 140)
+        && isOptStrMax(data, 'jobTitle', 120)
+        && isStrMax(data.department, 100)
+        && isOptStrMax(data, 'section', 100)
+        && isStrMax(data.level, 50)
+        && isOptStrMax(data, 'golongan', 40)
+        && isStrMax(data.doh, 10)
+        && isOptStrMax(data, 'poh', 100)
+        && isOptStrMax(data, 'area', 100)
+        && isOptStrMax(data, 'phone', 40)
+        && isOptStrMax(data, 'emergencyNama1', 120)
+        && isOptStrMax(data, 'emergencyTelepon1', 40)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRiwayatCuti(data) {
+      return data.keys().hasAll([
+          'nik', 'requestDate', 'leaveDate', 'onJob', 'durasi',
+          'cutiTahunan', 'status', 'rawStatus', 'sumber', 'importedAt'
+        ])
+        && data.keys().hasOnly([
+          'nik', 'level', 'requestDate', 'leaveDate', 'onJob', 'durasi',
+          'cutiTahunan', 'status', 'rawStatus', 'sumber', 'importedAt'
+        ])
+        && isStrMax(data.nik, 40)
+        && isOptStrMax(data, 'level', 50)
+        && isStrMax(data.requestDate, 10)
+        && isStrMax(data.leaveDate, 10)
+        && isStrMax(data.onJob, 10)
+        && data.durasi is number && data.durasi >= 0 && data.durasi <= 366
+        && data.cutiTahunan is number && data.cutiTahunan >= 0 && data.cutiTahunan <= 60
+        && isStrMax(data.status, 40)
+        && isStrMax(data.rawStatus, 80)
+        && isStrMax(data.sumber, 30)
+        && data.importedAt is timestamp;
+    }
+
+    function isValidPengajuanCuti(data) {
+      return data.keys().hasAll([
+          'nik', 'tanggalPengajuan', 'status', 'sumber', 'jenisCuti',
+          'tanggalMulaiCuti', 'totalHari', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'nomorSurat', 'urutanNomor', 'tahunNomor', 'tanggalPengajuan', 'status', 'sumber',
+          'nik', 'nikDitemukan', 'karyawanSnapshot', 'nikPengganti', 'penggantiDitemukan', 'penggantiSnapshot',
+          'jenisCuti', 'tanggalMulaiCuti', 'hariPeriodik', 'hariTahunan', 'hariIjinMelahirkan',
+          'hariPerjalanan', 'totalHari', 'tanggalAktif', 'alasanPerubahan', 'lokasiTujuan',
+          'transportasi', 'fasilitasRumah', 'alamatSaatCuti', 'telpSaatCuti', 'kepentingan',
+          'tanggalPemesananTiket', 'tanggalBerangkat', 'jurusan', 'jenisTiket', 'ruteTiket',
+          'plafonTiket', 'saranaBerangkat', 'saranaKembali', 'kalkulasi', 'peringatan',
+          'googleFormResponseId', 'catatanAdmin', 'aktualOnsite', 'catatanOnsite', 'kodeUnduh',
+          'disetujuiOleh', 'disetujuiPada', 'createdAt', 'updatedAt'
+        ])
+        && isStrMax(data.nik, 40)
+        && isOptStrMax(data, 'nomorSurat', 80)
+        && isOptNum(data, 'urutanNomor')
+        && isOptNum(data, 'tahunNomor')
+        && isStrMax(data.tanggalPengajuan, 10)
+        && data.status in ['MENUNGGU', 'APPROVED', 'REJECTED']
+        && data.sumber in ['google_form', 'manual_admin']
+        && isOptBool(data, 'nikDitemukan')
+        && isOptMap(data, 'karyawanSnapshot')
+        && isOptStrMax(data, 'nikPengganti', 40)
+        && isOptBool(data, 'penggantiDitemukan')
+        && isOptMap(data, 'penggantiSnapshot')
+        && data.jenisCuti is list && data.jenisCuti.size() >= 1 && data.jenisCuti.size() <= 5
+        && data.jenisCuti[0] is string
+        && isStrMax(data.tanggalMulaiCuti, 10)
+        && isOptNum(data, 'hariPeriodik')
+        && isOptNum(data, 'hariTahunan')
+        && isOptNum(data, 'hariIjinMelahirkan')
+        && isOptNum(data, 'hariPerjalanan')
+        && data.totalHari is number && data.totalHari >= 0 && data.totalHari <= 366
+        && isOptStrMax(data, 'tanggalAktif', 10)
+        && isOptStrMax(data, 'alasanPerubahan', 500)
+        && isOptStrMax(data, 'lokasiTujuan', 160)
+        && isOptStrMax(data, 'transportasi', 100)
+        && (!( 'fasilitasRumah' in data) || data.fasilitasRumah in ['Ya', 'Tidak', ''])
+        && isOptStrMax(data, 'alamatSaatCuti', 300)
+        && isOptStrMax(data, 'telpSaatCuti', 40)
+        && isOptStrMax(data, 'kepentingan', 200)
+        && isOptStrMax(data, 'tanggalPemesananTiket', 10)
+        && isOptStrMax(data, 'tanggalBerangkat', 10)
+        && isOptStrMax(data, 'jurusan', 160)
+        && isOptStrMax(data, 'jenisTiket', 40)
+        && (!('ruteTiket' in data) || data.ruteTiket in ['OW', 'VV', ''])
+        && isOptStrMax(data, 'plafonTiket', 80)
+        && isOptMap(data, 'saranaBerangkat')
+        && isOptMap(data, 'saranaKembali')
+        && isOptMap(data, 'kalkulasi')
+        && (!('peringatan' in data) || (data.peringatan is list && data.peringatan.size() <= 20))
+        && isOptStrMax(data, 'googleFormResponseId', 120)
+        && isOptStrMax(data, 'catatanAdmin', 500)
+        && isOptStrMax(data, 'aktualOnsite', 10)
+        && isOptStrMax(data, 'catatanOnsite', 300)
+        && isOptStrMax(data, 'kodeUnduh', 120)
+        && isOptStrMax(data, 'disetujuiOleh', 128)
+        && isOptStrMax(data, 'disetujuiPada', 30)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDokumenSiapUnduh(data) {
+      return data.keys().hasAll([
+          'kodeAkses', 'nik', 'nama', 'nomorSurat', 'siteName', 'jobsite', 'pengajuan', 'publishedAt'
+        ])
+        && data.keys().hasOnly([
+          'kodeAkses', 'nik', 'nama', 'nomorSurat', 'siteName', 'jobsite', 'pengajuan', 'publishedAt'
+        ])
+        && isValidId(data.kodeAkses)
+        && isStrMax(data.nik, 40)
+        && isStrMax(data.nama, 140)
+        && isStrMax(data.nomorSurat, 80)
+        && isStrMax(data.siteName, 60)
+        && isStrMax(data.jobsite, 60)
+        && data.pengajuan is map
+        && data.publishedAt is timestamp;
+    }
+
+    function isValidCounter(data) {
+      return data.keys().hasAll(['tahun', 'lastNumber', 'updatedAt'])
+        && data.keys().hasOnly(['tahun', 'lastNumber', 'updatedAt'])
+        && data.tahun is number && data.tahun >= 2020 && data.tahun <= 2100
+        && data.lastNumber is number && data.lastNumber >= 0 && data.lastNumber <= 999999
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPengaturan(data) {
+      return data.keys().hasAll([
+          'siteName', 'jobsite', 'siklusNonStaff', 'siklusStaff',
+          'hakPeriodik', 'hariPerjalananStandar', 'hakTahunan', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'siteName', 'jobsite', 'linkGoogleForm', 'siklusNonStaff', 'siklusStaff',
+          'hakPeriodik', 'hariPerjalananStandar', 'hakTahunan', 'batasHariPengajuan',
+          'kodeDepartemen', 'pdfKoordinatCuti', 'pdfKoordinatSarana', 'updatedAt'
+        ])
+        && isStrMax(data.siteName, 60)
+        && isStrMax(data.jobsite, 60)
+        && isOptStrMax(data, 'linkGoogleForm', 500)
+        && data.siklusNonStaff is number && data.siklusNonStaff >= 1 && data.siklusNonStaff <= 365
+        && data.siklusStaff is number && data.siklusStaff >= 1 && data.siklusStaff <= 365
+        && data.hakPeriodik is number && data.hakPeriodik >= 0 && data.hakPeriodik <= 90
+        && data.hariPerjalananStandar is number && data.hariPerjalananStandar >= 0 && data.hariPerjalananStandar <= 30
+        && data.hakTahunan is number && data.hakTahunan >= 0 && data.hakTahunan <= 60
+        && isOptNum(data, 'batasHariPengajuan')
+        && isOptMap(data, 'kodeDepartemen')
+        && isOptMap(data, 'pdfKoordinatCuti')
+        && isOptMap(data, 'pdfKoordinatSarana')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicConfig(data) {
+      return data.keys().hasAll(['siteName', 'jobsite', 'linkGoogleForm', 'updatedAt'])
+        && data.keys().hasOnly(['siteName', 'jobsite', 'linkGoogleForm', 'updatedAt'])
+        && isStrMax(data.siteName, 60)
+        && isStrMax(data.jobsite, 60)
+        && isStrMax(data.linkGoogleForm, 500)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLogPengiriman(data) {
+      return data.keys().hasAll(['responseId', 'statusKirim', 'jumlahCoba', 'payload', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['responseId', 'nik', 'statusKirim', 'pesanError', 'jumlahCoba', 'payload', 'createdAt', 'updatedAt'])
+        && isStrMax(data.responseId, 120)
+        && isOptStrMax(data, 'nik', 40)
+        && data.statusKirim in ['GAGAL', 'SELESAI']
+        && isOptStrMax(data, 'pesanError', 500)
+        && data.jumlahCoba is number && data.jumlahCoba >= 0 && data.jumlahCoba <= 100
+        && data.payload is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Health check ping (no sensitive data)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Konfigurasi publik Beranda (tanpa PII)
+    match /publicConfig/{docId} {
+      allow get: if docId == 'portal';
+      allow list: if false;
+      allow create: if isAdmin() && docId == 'portal' && isValidPublicConfig(incoming());
+      allow update: if isAdmin() && docId == 'portal' && isValidPublicConfig(incoming());
+      allow delete: if false;
+    }
+
+    // Daftar akun (superadmin & email terdaftar)
+    match /admins/{adminEmail} {
+      // Superadmin boleh melihat semua akun; user terverifikasi hanya boleh mengecek email dirinya sendiri saat login
+      allow get: if isValidEmailId(adminEmail)
+        && (isSuperAdmin() || (isVerified() && userEmailLower() == adminEmail.lower()));
+      allow list: if isSuperAdmin();
+      allow create: if isValidEmailId(adminEmail)
+        && isSuperAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().email.lower() == adminEmail.lower()
+        && incoming().role == 'admin'
+        && adminEmail.lower() != 'sarwaniabdan2299@gmail.com';
+      allow update: if isValidEmailId(adminEmail)
+        && isSuperAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().email == existing().email
+        && incoming().role == 'admin'
+        && adminEmail.lower() != 'sarwaniabdan2299@gmail.com'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'aktif', 'catatan', 'updatedAt']);
+      allow delete: if isValidEmailId(adminEmail)
+        && isSuperAdmin()
+        && adminEmail.lower() != 'sarwaniabdan2299@gmail.com';
+    }
+
+    // Master karyawan (13 field minimal, bebas PII sensitif)
+    match /karyawan/{nik} {
+      allow get: if isValidId(nik) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(nik)
+        && isAdmin()
+        && isValidKaryawan(incoming())
+        && incoming().nik == nik;
+      allow update: if isValidId(nik)
+        && isAdmin()
+        && isValidKaryawan(incoming())
+        && incoming().nik == existing().nik;
+      allow delete: if isValidId(nik) && isAdmin();
+    }
+
+    // Riwayat cuti impor Excel
+    match /riwayatCuti/{riwayatId} {
+      allow get: if isValidId(riwayatId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(riwayatId)
+        && isAdmin()
+        && isValidRiwayatCuti(incoming());
+      allow update: if isValidId(riwayatId)
+        && isAdmin()
+        && isValidRiwayatCuti(incoming())
+        && incoming().nik == existing().nik;
+      allow delete: if isValidId(riwayatId) && isAdmin();
+    }
+
+    // Pengajuan cuti baru
+    match /pengajuanCuti/{pengajuanId} {
+      allow get: if isValidId(pengajuanId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(pengajuanId)
+        && isAdmin()
+        && isValidPengajuanCuti(incoming());
+      allow update: if isValidId(pengajuanId)
+        && isAdmin()
+        && isValidPengajuanCuti(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(pengajuanId) && isAdmin();
+    }
+
+    // Dokumen PDF siap unduh karyawan (hanya get berdasarkan kode akses unik; list ditolak agar tidak bisa di-scrape)
+    match /dokumenSiapUnduh/{kodeAkses} {
+      allow get: if isValidId(kodeAkses);
+      allow list: if false;
+      allow create: if isValidId(kodeAkses)
+        && isAdmin()
+        && isValidDokumenSiapUnduh(incoming())
+        && incoming().kodeAkses == kodeAkses;
+      allow update: if isValidId(kodeAkses)
+        && isAdmin()
+        && isValidDokumenSiapUnduh(incoming())
+        && incoming().kodeAkses == kodeAkses;
+      allow delete: if isValidId(kodeAkses) && isAdmin();
+    }
+
+    // Penghitung nomor surat tahunan (transaksi atomik)
+    match /counters/{tahun} {
+      allow get: if isValidId(tahun) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(tahun)
+        && isAdmin()
+        && isValidCounter(incoming());
+      allow update: if isValidId(tahun)
+        && isAdmin()
+        && isValidCounter(incoming())
+        && incoming().tahun == existing().tahun
+        && incoming().lastNumber >= existing().lastNumber;
+      allow delete: if false;
+    }
+
+    // Pengaturan sistem (admin only)
+    match /pengaturan/{settingId} {
+      allow get: if isValidId(settingId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId)
+        && isAdmin()
+        && isValidPengaturan(incoming());
+      allow update: if isValidId(settingId)
+        && isAdmin()
+        && isValidPengaturan(incoming());
+      allow delete: if false;
+    }
+
+    // Log pengiriman gagal dari Google Form
+    match /logPengirimanForm/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidLogPengiriman(incoming());
+      allow update: if isValidId(logId)
+        && isAdmin()
+        && isValidLogPengiriman(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+  }
+}

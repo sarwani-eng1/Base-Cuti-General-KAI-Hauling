@@ -1,0 +1,549 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Activity,
+  CalendarClock,
+  CalendarDays,
+  FileSpreadsheet,
+  Home,
+  LayoutList,
+  LogOut,
+  Menu,
+  Settings,
+  ShieldCheck,
+  UserCircle2,
+  X,
+} from 'lucide-react';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { ToastContainer, type ToastKind, type ToastMessage } from './components/Toast';
+import { BerandaView } from './components/BerandaView';
+import { DataCutiView } from './components/DataCutiView';
+import { MonitoringCutiView } from './components/MonitoringCutiView';
+import { RosterCutiView } from './components/RosterCutiView';
+import { JatuhTempoView } from './components/JatuhTempoView';
+import { ProfilKaryawanView } from './components/ProfilKaryawanView';
+import { ImporDataView } from './components/ImporDataView';
+import { ManajemenAkunView } from './components/ManajemenAkunView';
+import { PengaturanView } from './components/PengaturanView';
+import { PengajuanModal } from './components/PengajuanModal';
+import { DetailPengajuanDrawer } from './components/DetailPengajuanDrawer';
+import {
+  createPengajuanCuti,
+  deletePengajuan,
+  fetchAdmins,
+  fetchAllKaryawan,
+  fetchAllPengajuan,
+  fetchAllRiwayatCuti,
+  fetchLogPengiriman,
+  fetchPengaturan,
+  fetchPublicConfig,
+  publishDokumenKaryawan,
+  removeAdminUser,
+  retryLogPengiriman,
+  savePengaturan,
+  updateAktualOnsite,
+  updateStatusPengajuan,
+  upsertAdminUser,
+  type CreatePengajuanInput,
+} from './lib/firestoreService';
+import { DEFAULT_PENGATURAN } from './lib/pdfCoordinates';
+import type {
+  AdminUser,
+  Karyawan,
+  LogPengirimanForm,
+  NavRoute,
+  PengajuanCuti,
+  Pengaturan,
+  PublicConfig,
+  RiwayatCuti,
+} from './types/cuti';
+
+const NAV_ITEMS: { id: NavRoute; label: string; icon: typeof LayoutList }[] = [
+  { id: 'data-cuti', label: 'Data Cuti', icon: LayoutList },
+  { id: 'monitoring-cuti', label: 'Monitoring Cuti', icon: Activity },
+  { id: 'roster-cuti', label: 'Roster Cuti', icon: CalendarDays },
+  { id: 'jatuh-tempo', label: 'Jatuh Tempo', icon: CalendarClock },
+  { id: 'profil', label: 'Profil Karyawan', icon: UserCircle2 },
+  { id: 'impor-data', label: 'Impor Data', icon: FileSpreadsheet },
+  { id: 'manajemen-akun', label: 'Manajemen Akun', icon: ShieldCheck },
+  { id: 'pengaturan', label: 'Pengaturan', icon: Settings },
+];
+
+function AppShell() {
+  const { user, authReady, isAdmin, isSuperAdmin, checkingRole, authError, loginWithGoogle, logout } = useAuth();
+  const [route, setRoute] = useState<NavRoute>('beranda');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [publicConfig, setPublicConfig] = useState<PublicConfig>({
+    siteName: 'IPR-SYR',
+    jobsite: 'IP-Hauling',
+    linkGoogleForm: '',
+  });
+  const [pengaturan, setPengaturan] = useState<Pengaturan>(DEFAULT_PENGATURAN);
+  const [admins, setAdmins] = useState<AdminUser[]>([]);
+  const [karyawanList, setKaryawanList] = useState<Karyawan[]>([]);
+  const [riwayatList, setRiwayatList] = useState<RiwayatCuti[]>([]);
+  const [pengajuanList, setPengajuanList] = useState<PengajuanCuti[]>([]);
+  const [logList, setLogList] = useState<LogPengirimanForm[]>([]);
+  const [loadingData, setLoadingData] = useState(false);
+
+  const [selectedNik, setSelectedNik] = useState('');
+  const [selectedPengajuan, setSelectedPengajuan] = useState<PengajuanCuti | null>(null);
+  const [showNewModal, setShowNewModal] = useState(false);
+
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const notify = useCallback((kind: ToastKind, text: string) => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((prev) => [...prev, { id, kind, text }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  }, []);
+
+  // Muat konfigurasi publik non-PII untuk Beranda
+  useEffect(() => {
+    void fetchPublicConfig().then(setPublicConfig);
+  }, []);
+
+  const loadAdminData = useCallback(async () => {
+    if (!isAdmin) return;
+    setLoadingData(true);
+    try {
+      const [cfg, adm, kar, rw, pg, lg] = await Promise.all([
+        fetchPengaturan(),
+        isSuperAdmin ? fetchAdmins() : Promise.resolve([]),
+        fetchAllKaryawan(),
+        fetchAllRiwayatCuti(),
+        fetchAllPengajuan(),
+        fetchLogPengiriman(),
+      ]);
+      setPengaturan(cfg);
+      setPublicConfig({
+        siteName: cfg.siteName,
+        jobsite: cfg.jobsite,
+        linkGoogleForm: cfg.linkGoogleForm,
+      });
+      setAdmins(adm);
+      setKaryawanList(kar);
+      setRiwayatList(rw);
+      setPengajuanList(pg);
+      setLogList(lg);
+      if (!selectedNik && kar.length > 0) {
+        setSelectedNik(kar[0].nik);
+      }
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Gagal memuat data dari Firestore.');
+    } finally {
+      setLoadingData(false);
+    }
+  }, [isAdmin, isSuperAdmin, notify, selectedNik]);
+
+  useEffect(() => {
+    if (authReady && isAdmin) {
+      void loadAdminData();
+    }
+  }, [authReady, isAdmin, loadAdminData]);
+
+  // Jika pengguna keluar dari akun admin, kembali ke Beranda
+  useEffect(() => {
+    if (authReady && !isAdmin && route !== 'beranda') {
+      setRoute('beranda');
+    }
+  }, [authReady, isAdmin, route]);
+
+  const handleCreatePengajuan = async (input: CreatePengajuanInput) => {
+    const created = await createPengajuanCuti(input, pengaturan);
+    setPengajuanList((prev) => [created, ...prev]);
+    notify('success', `Pengajuan cuti ${created.nik} tersimpan.`);
+  };
+
+  const handleApprove = async (item: PengajuanCuti, note: string) => {
+    const updated = await updateStatusPengajuan(
+      item.id,
+      'APPROVED',
+      user?.email || '',
+      note,
+      pengaturan
+    );
+    setPengajuanList((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setSelectedPengajuan(updated);
+    notify('success', `Disetujui. Nomor surat: ${updated.nomorSurat}`);
+  };
+
+  const handleReject = async (item: PengajuanCuti, note: string) => {
+    const updated = await updateStatusPengajuan(
+      item.id,
+      'REJECTED',
+      user?.email || '',
+      note,
+      pengaturan
+    );
+    setPengajuanList((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setSelectedPengajuan(updated);
+    notify('info', `Pengajuan ${item.nik} ditolak.`);
+  };
+
+  const handleDelete = async (item: PengajuanCuti) => {
+    await deletePengajuan(item.id);
+    setPengajuanList((prev) => prev.filter((p) => p.id !== item.id));
+    setSelectedPengajuan(null);
+    notify('info', `Pengajuan ${item.nik} dihapus.`);
+  };
+
+  const handleSaveAktualOnsite = async (
+    pengajuanId: string,
+    aktualOnsite: string,
+    catatanOnsite: string
+  ) => {
+    await updateAktualOnsite(pengajuanId, aktualOnsite, catatanOnsite);
+    setPengajuanList((prev) =>
+      prev.map((p) => (p.id === pengajuanId ? { ...p, aktualOnsite, catatanOnsite } : p))
+    );
+    setSelectedPengajuan((prev) =>
+      prev && prev.id === pengajuanId ? { ...prev, aktualOnsite, catatanOnsite } : prev
+    );
+    notify(
+      'success',
+      aktualOnsite
+        ? 'Tanggal aktual onsite berhasil disimpan.'
+        : 'Tanggal aktual onsite dikosongkan.'
+    );
+  };
+
+  const handlePublishDownload = async (item: PengajuanCuti): Promise<string> => {
+    const kodeUnduh = await publishDokumenKaryawan(item, pengaturan);
+    setPengajuanList((prev) =>
+      prev.map((p) => (p.id === item.id ? { ...p, kodeUnduh } : p))
+    );
+    setSelectedPengajuan((prev) =>
+      prev && prev.id === item.id ? { ...prev, kodeUnduh } : prev
+    );
+    return kodeUnduh;
+  };
+
+  const handleRetryLog = async (log: LogPengirimanForm) => {
+    try {
+      const created = await retryLogPengiriman(log, pengaturan);
+      setPengajuanList((prev) => [created, ...prev]);
+      setLogList((prev) =>
+        prev.map((l) => (l.id === log.id ? { ...l, statusKirim: 'SELESAI', pesanError: '' } : l))
+      );
+      notify('success', `Kirim ulang berhasil untuk ${created.nik}.`);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Kirim ulang gagal.');
+    }
+  };
+
+  const handleSaveSettings = async (next: Pengaturan) => {
+    await savePengaturan(next);
+    setPengaturan(next);
+    setPublicConfig({
+      siteName: next.siteName,
+      jobsite: next.jobsite,
+      linkGoogleForm: next.linkGoogleForm,
+    });
+  };
+
+  const handleAddAdmin = async (email: string, nama: string, catatan: string) => {
+    await upsertAdminUser(email, nama, true, catatan, user?.email || '');
+    setAdmins(await fetchAdmins());
+    notify('success', `Email ${email} berhasil didaftarkan dan diizinkan login.`);
+  };
+
+  const handleUpdateAdmin = async (
+    email: string,
+    nama: string,
+    catatan: string,
+    aktif: boolean
+  ) => {
+    await upsertAdminUser(email, nama, aktif, catatan, user?.email || '');
+    setAdmins(await fetchAdmins());
+    notify(
+      'success',
+      aktif ? `Akun ${email} diperbarui / diaktifkan.` : `Akun ${email} dinonaktifkan (akses login diblokir).`
+    );
+  };
+
+  const handleRemoveAdmin = async (email: string) => {
+    await removeAdminUser(email);
+    setAdmins(await fetchAdmins());
+    notify('info', `Akun ${email} dihapus dari daftar login.`);
+  };
+
+  if (!authReady || checkingRole) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <p className="text-sm text-slate-600">Memuat Portal Cuti PT. Karunia Armada Indonesia...</p>
+      </div>
+    );
+  }
+
+  // Halaman publik Beranda (atau kunci non-admin)
+  if (route === 'beranda' || !isAdmin) {
+    return (
+      <>
+        <BerandaView
+          config={publicConfig}
+          isAdmin={isAdmin}
+          isSignedIn={Boolean(user)}
+          authError={authError}
+          onLoginAdmin={() => void loginWithGoogle()}
+          onOpenAdmin={() => setRoute('data-cuti')}
+          onNotify={notify}
+        />
+        <ToastContainer
+          toasts={toasts}
+          onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+        />
+      </>
+    );
+  }
+
+  const navigate = (target: NavRoute) => {
+    setRoute(target);
+    setMobileMenuOpen(false);
+  };
+
+  const sidebarContent = (
+    <div className="flex flex-col h-full bg-white border-r border-slate-200 w-64">
+      <div className="h-16 px-5 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <div className="font-display font-bold text-sm text-slate-900 leading-tight">
+            PT. KAI · Cuti
+          </div>
+          <div className="text-[11px] text-slate-500">
+            {pengaturan.siteName} · {pengaturan.jobsite}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(false)}
+          className="lg:hidden p-1.5 text-slate-500 hover:text-slate-900"
+          aria-label="Tutup menu"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+
+      <nav className="flex-1 p-3 space-y-1">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = route === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => navigate(item.id)}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                active
+                  ? 'bg-karunia-50 text-karunia-800'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+
+        <div className="pt-3 mt-3 border-t border-slate-200">
+          <button
+            type="button"
+            onClick={() => navigate('beranda')}
+            className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 rounded-lg whitespace-nowrap"
+          >
+            <Home className="w-4 h-4 shrink-0" />
+            <span>Lihat Beranda</span>
+          </button>
+        </div>
+      </nav>
+
+      <div className="p-4 border-t border-slate-200 space-y-3">
+        <div className="min-w-0">
+          <div className="text-xs font-medium text-slate-900 truncate">
+            {user?.displayName || (isSuperAdmin ? 'Superadmin' : 'Admin Terdaftar')}
+          </div>
+          <div className="text-[11px] font-semibold text-karunia-700">
+            {isSuperAdmin ? 'Superadmin' : 'Admin Terdaftar'}
+          </div>
+          <div className="font-mono text-[11px] text-slate-500 truncate">{user?.email}</div>
+        </div>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          Keluar
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#f4f7f5] flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:block shrink-0 sticky top-0 h-screen">{sidebarContent}</aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden flex bg-slate-950/40">
+          <div className="h-full">{sidebarContent}</div>
+          <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="lg:hidden sticky top-0 z-30 h-14 px-4 bg-white border-b border-slate-200 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            className="p-2 -ml-2 text-slate-700"
+            aria-label="Buka menu"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+          <span className="font-display font-bold text-sm text-slate-900">
+            PT. KAI · {NAV_ITEMS.find((n) => n.id === route)?.label}
+          </span>
+          <div className="w-9" />
+        </header>
+
+        <main className="flex-1 p-5 sm:p-8 max-w-7xl w-full mx-auto">
+          {route === 'data-cuti' && (
+            <DataCutiView
+              pengajuanList={pengajuanList}
+              riwayatList={riwayatList}
+              logList={logList}
+              pengaturan={pengaturan}
+              loading={loadingData}
+              onRefresh={() => void loadAdminData()}
+              onOpenNewModal={() => setShowNewModal(true)}
+              onSelectItem={setSelectedPengajuan}
+              onRetryLog={handleRetryLog}
+              onNotify={notify}
+            />
+          )}
+
+          {route === 'monitoring-cuti' && (
+            <MonitoringCutiView
+              karyawanList={karyawanList}
+              pengajuanList={pengajuanList}
+              riwayatList={riwayatList}
+              pengaturan={pengaturan}
+              onSaveAktualOnsite={handleSaveAktualOnsite}
+              onSelectPengajuan={setSelectedPengajuan}
+              onNotify={notify}
+            />
+          )}
+
+          {route === 'roster-cuti' && (
+            <RosterCutiView
+              karyawanList={karyawanList}
+              pengajuanList={pengajuanList}
+              riwayatList={riwayatList}
+              pengaturan={pengaturan}
+              onSelectKaryawan={(nik) => {
+                setSelectedNik(nik);
+                setRoute('profil');
+              }}
+              onNotify={notify}
+            />
+          )}
+
+          {route === 'jatuh-tempo' && (
+            <JatuhTempoView
+              karyawanList={karyawanList}
+              riwayatList={riwayatList}
+              pengaturan={pengaturan}
+              onSelectKaryawan={(nik) => {
+                setSelectedNik(nik);
+                setRoute('profil');
+              }}
+            />
+          )}
+
+          {route === 'profil' && (
+            <ProfilKaryawanView
+              karyawanList={karyawanList}
+              riwayatList={riwayatList}
+              pengajuanList={pengajuanList}
+              pengaturan={pengaturan}
+              selectedNik={selectedNik}
+              onSelectNik={setSelectedNik}
+              onSelectPengajuan={setSelectedPengajuan}
+            />
+          )}
+
+          {route === 'impor-data' && (
+            <ImporDataView
+              onImportComplete={() => void loadAdminData()}
+              onNotify={notify}
+            />
+          )}
+
+          {route === 'manajemen-akun' && (
+            <ManajemenAkunView
+              isSuperAdmin={isSuperAdmin}
+              currentEmail={user?.email || ''}
+              admins={admins}
+              onAddAdmin={handleAddAdmin}
+              onUpdateAdmin={handleUpdateAdmin}
+              onRemoveAdmin={handleRemoveAdmin}
+            />
+          )}
+
+          {route === 'pengaturan' && (
+            <PengaturanView
+              pengaturan={pengaturan}
+              onSavePengaturan={handleSaveSettings}
+              onNotify={notify}
+            />
+          )}
+        </main>
+      </div>
+
+      <PengajuanModal
+        open={showNewModal}
+        onClose={() => setShowNewModal(false)}
+        karyawanList={karyawanList}
+        riwayatList={riwayatList}
+        pengaturan={pengaturan}
+        onSubmit={handleCreatePengajuan}
+      />
+
+      <DetailPengajuanDrawer
+        item={selectedPengajuan}
+        pengaturan={pengaturan}
+        onClose={() => setSelectedPengajuan(null)}
+        onApprove={handleApprove}
+        onReject={handleReject}
+        onDelete={handleDelete}
+        onPublishDownload={handlePublishDownload}
+        onOpenProfil={(nik) => {
+          setSelectedNik(nik);
+          setSelectedPengajuan(null);
+          setRoute('profil');
+        }}
+        onNotify={notify}
+      />
+
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AuthProvider>
+        <AppShell />
+      </AuthProvider>
+    </ErrorBoundary>
+  );
+}

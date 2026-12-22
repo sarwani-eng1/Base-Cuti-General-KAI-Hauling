@@ -287,6 +287,18 @@ export function BerandaView({
                     href={formHref}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) => {
+                      const raw = config.linkGoogleForm?.trim() || '';
+                      if (!raw || raw === 'https://docs.google.com/forms') {
+                        e.preventDefault();
+                        onNotify?.(
+                          'info',
+                          isAdmin
+                            ? 'Link Google Form belum dibuat. Buka Panel Admin → Pengaturan → klik "Buat Google Form Otomatis".'
+                            : 'Link Google Form pengajuan cuti belum dipublikasikan oleh admin HC.'
+                        );
+                      }
+                    }}
                     className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-karunia-700 hover:bg-karunia-800 rounded-lg transition-colors whitespace-nowrap"
                   >
                     Isi Form Cuti

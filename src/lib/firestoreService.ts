@@ -137,6 +137,7 @@ export async function savePengaturan(data: Pengaturan): Promise<void> {
       siteName: data.siteName.slice(0, 60),
       jobsite: data.jobsite.slice(0, 60),
       linkGoogleForm: (data.linkGoogleForm || '').slice(0, 500),
+      googleFormId: (data.googleFormId || '').slice(0, 120),
       siklusNonStaff: Number(data.siklusNonStaff) || 90,
       siklusStaff: Number(data.siklusStaff) || 60,
       hakPeriodik: Number(data.hakPeriodik) || 14,

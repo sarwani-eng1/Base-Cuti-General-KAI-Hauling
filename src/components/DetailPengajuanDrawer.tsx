@@ -10,7 +10,13 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { LABEL_PERINGATAN, type PengajuanCuti, type Pengaturan } from '../types/cuti';
+import {
+  getApprovalChain,
+  LABEL_PERINGATAN,
+  STATUS_PENGAJUAN_LABEL,
+  type PengajuanCuti,
+  type Pengaturan,
+} from '../types/cuti';
 import { formatIDDate } from '../lib/dateUtils';
 import { generateAndDownloadFormSarana, generateAndDownloadSuratCuti } from '../lib/pdfGenerator';
 
@@ -20,6 +26,7 @@ interface Props {
   onClose: () => void;
   onApprove: (item: PengajuanCuti, note: string) => Promise<void>;
   onReject: (item: PengajuanCuti, note: string) => Promise<void>;
+  onSetPending?: (item: PengajuanCuti, note: string) => Promise<void>;
   onEdit?: (item: PengajuanCuti) => void;
   onDelete: (item: PengajuanCuti) => Promise<void>;
   onPublishDownload?: (item: PengajuanCuti) => Promise<string>;
@@ -33,6 +40,7 @@ export function DetailPengajuanDrawer({
   onClose,
   onApprove,
   onReject,
+  onSetPending,
   onEdit,
   onDelete,
   onPublishDownload,
@@ -48,6 +56,7 @@ export function DetailPengajuanDrawer({
   const k = item.karyawanSnapshot || {};
   const p = item.penggantiSnapshot || {};
   const kalk = item.kalkulasi;
+  const approval = getApprovalChain(k);
 
   const handleDownloadCuti = async () => {
     try {
@@ -136,7 +145,7 @@ export function DetailPengajuanDrawer({
                       : 'text-amber-700 font-semibold'
                 }
               >
-                {item.status}
+                {STATUS_PENGAJUAN_LABEL[item.status] || item.status}
               </span>
             </div>
             <h2 className="font-display text-lg font-bold text-slate-900 truncate mt-0.5">
@@ -267,6 +276,18 @@ export function DetailPengajuanDrawer({
                   {item.nikPengganti
                     ? `${p.name || '(Tidak ditemukan)'} (${item.nikPengganti})`
                     : '-'}
+                </dd>
+              </div>
+              <div className="col-span-2 pt-1.5 border-t border-slate-100">
+                <dt className="text-xs text-slate-500">
+                  Alur Approval PDF{approval.isDeptHead ? ' (Kategori Dept Head)' : ''}
+                </dt>
+                <dd
+                  className={`text-xs font-medium pt-0.5 ${
+                    approval.isDeptHead ? 'text-karunia-800' : 'text-slate-800'
+                  }`}
+                >
+                  {approval.labelRingkas}
                 </dd>
               </div>
             </dl>
@@ -401,8 +422,18 @@ export function DetailPengajuanDrawer({
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-red-700 bg-white border border-red-300 hover:bg-red-50 disabled:opacity-50 rounded-lg whitespace-nowrap"
                 >
                   <XCircle className="w-4 h-4" />
-                  Tolak
+                  Cancel
                 </button>
+                {onSetPending && item.status === 'REJECTED' && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => runAction(() => onSetPending(item, catatan))}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 hover:bg-amber-100 disabled:opacity-50 rounded-lg whitespace-nowrap"
+                  >
+                    Kembalikan Menunggu
+                  </button>
+                )}
               </div>
               {confirmDelete ? (
                 <div className="inline-flex items-center gap-2">

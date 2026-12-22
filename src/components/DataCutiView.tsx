@@ -10,7 +10,9 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  getApprovalChain,
   LABEL_PERINGATAN,
+  STATUS_PENGAJUAN_LABEL,
   type LogPengirimanForm,
   type PengajuanCuti,
   type Pengaturan,
@@ -26,6 +28,9 @@ interface Props {
   pengaturan: Pengaturan;
   loading: boolean;
   onRefresh: () => void;
+  onSyncGoogleForm?: () => void;
+  syncingGForm?: boolean;
+  onOpenPengaturan?: () => void;
   onOpenNewModal: () => void;
   onSelectItem: (item: PengajuanCuti) => void;
   onEditItem?: (item: PengajuanCuti) => void;
@@ -43,6 +48,9 @@ export function DataCutiView({
   pengaturan,
   loading,
   onRefresh,
+  onSyncGoogleForm,
+  syncingGForm = false,
+  onOpenPengaturan,
   onOpenNewModal,
   onSelectItem,
   onEditItem,
@@ -140,7 +148,23 @@ export function DataCutiView({
             Daftar pengajuan dari Google Form maupun input admin · Site {pengaturan.siteName}
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onSyncGoogleForm && (
+            <button
+              type="button"
+              disabled={syncingGForm}
+              onClick={
+                pengaturan.googleFormId ||
+                (pengaturan.linkGoogleForm && pengaturan.linkGoogleForm.includes('/forms/d/'))
+                  ? onSyncGoogleForm
+                  : onOpenPengaturan || onSyncGoogleForm
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-karunia-800 bg-karunia-50 border border-karunia-200 hover:bg-karunia-100 disabled:opacity-60 rounded-lg whitespace-nowrap"
+            >
+              <RefreshCw className={`w-4 h-4 ${syncingGForm ? 'animate-spin' : ''}`} />
+              {syncingGForm ? 'Menarik GForm...' : 'Tarik Respons GForm'}
+            </button>
+          )}
           <button
             type="button"
             onClick={onRefresh}
@@ -287,9 +311,9 @@ export function DataCutiView({
               className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
             >
               <option value="ALL">Semua Status</option>
-              <option value="MENUNGGU">MENUNGGU</option>
-              <option value="APPROVED">APPROVED</option>
-              <option value="REJECTED">REJECTED</option>
+              <option value="MENUNGGU">Menunggu Persetujuan</option>
+              <option value="APPROVED">Disetujui (Approved)</option>
+              <option value="REJECTED">Cancel</option>
             </select>
           </div>
 
@@ -351,6 +375,12 @@ export function DataCutiView({
                           <span>{item.karyawanSnapshot?.department || '-'}</span>
                           <span aria-hidden="true"> · </span>
                           <span>{item.karyawanSnapshot?.level || '-'}</span>
+                          {getApprovalChain(item.karyawanSnapshot).isDeptHead && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span className="font-semibold text-karunia-700">Approval: DPM</span>
+                            </>
+                          )}
                         </div>
                       </td>
                       <td className="py-3 px-4 align-top">
@@ -374,7 +404,7 @@ export function DataCutiView({
                                 : 'text-amber-700'
                           }`}
                         >
-                          {item.status}
+                          {STATUS_PENGAJUAN_LABEL[item.status] || item.status}
                         </div>
                         {item.peringatan && item.peringatan.length > 0 && (
                           <div className="mt-1 space-y-0.5">

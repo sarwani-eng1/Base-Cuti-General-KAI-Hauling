@@ -1,8 +1,17 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { auth, googleProvider, testConnection } from '../lib/firebase';
 import { checkAccountAccess } from '../lib/firestoreService';
 import type { AdminRole } from '../types/cuti';
+
+// Token Google Forms disimpan hanya di memori (tidak pernah di localStorage / sessionStorage)
+let cachedGoogleAccessToken: string | null = null;
 
 interface AuthContextValue {
   user: User | null;
@@ -12,7 +21,10 @@ interface AuthContextValue {
   role: AdminRole | null;
   checkingRole: boolean;
   authError: string;
+  googleAccessToken: string | null;
   loginWithGoogle: () => Promise<void>;
+  ensureGoogleFormsToken: (forceRefresh?: boolean) => Promise<string>;
+  clearGoogleAccessToken: () => void;
   logout: () => Promise<void>;
   clearAuthError: () => void;
 }
@@ -26,11 +38,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<AdminRole | null>(null);
   const [checkingRole, setCheckingRole] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [googleAccessToken, setGoogleAccessToken] = useState<string | null>(null);
+
+  const clearGoogleAccessToken = () => {
+    cachedGoogleAccessToken = null;
+    setGoogleAccessToken(null);
+  };
 
   useEffect(() => {
     void testConnection();
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
       if (!currentUser) {
+        clearGoogleAccessToken();
         setUser(null);
         setIsAdmin(false);
         setRole(null);
@@ -43,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const emailDisplay = currentUser.email || '(tanpa email)';
 
       if (!currentUser.emailVerified) {
+        clearGoogleAccessToken();
         await signOut(auth);
         setUser(null);
         setIsAdmin(false);
@@ -59,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (!access.allowed) {
         // Tolak & keluarkan otomatis akun yang tidak terdaftar atau berstatus nonaktif
+        clearGoogleAccessToken();
         await signOut(auth);
         setUser(null);
         setIsAdmin(false);
@@ -86,7 +107,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginWithGoogle = async () => {
     setAuthError('');
     try {
-      await signInWithPopup(auth, googleProvider);
+      const result = await signInWithPopup(auth, googleProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (credential?.accessToken) {
+        cachedGoogleAccessToken = credential.accessToken;
+        setGoogleAccessToken(credential.accessToken);
+      }
     } catch (err) {
       const code =
         typeof err === 'object' && err !== null && 'code' in err
@@ -118,7 +144,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const ensureGoogleFormsToken = async (forceRefresh = false): Promise<string> => {
+    if (!forceRefresh && cachedGoogleAccessToken) {
+      return cachedGoogleAccessToken;
+    }
+    const result = await signInWithPopup(auth, googleProvider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (!credential?.accessToken) {
+      throw new Error('Tidak berhasil mendapatkan izin akses Google Forms. Silakan coba login ulang.');
+    }
+    cachedGoogleAccessToken = credential.accessToken;
+    setGoogleAccessToken(credential.accessToken);
+    return credential.accessToken;
+  };
+
   const logout = async () => {
+    clearGoogleAccessToken();
     await signOut(auth);
     setAuthError('');
   };
@@ -133,7 +174,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role,
         checkingRole,
         authError,
+        googleAccessToken,
         loginWithGoogle,
+        ensureGoogleFormsToken,
+        clearGoogleAccessToken,
         logout,
         clearAuthError: () => setAuthError(''),
       }}

@@ -192,13 +192,14 @@ service cloud.firestore {
           'hakPeriodik', 'hariPerjalananStandar', 'hakTahunan', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'siteName', 'jobsite', 'linkGoogleForm', 'siklusNonStaff', 'siklusStaff',
+          'siteName', 'jobsite', 'linkGoogleForm', 'googleFormId', 'siklusNonStaff', 'siklusStaff',
           'hakPeriodik', 'hariPerjalananStandar', 'hakTahunan', 'batasHariPengajuan',
           'kodeDepartemen', 'pdfKoordinatCuti', 'pdfKoordinatSarana', 'updatedAt'
         ])
         && isStrMax(data.siteName, 60)
         && isStrMax(data.jobsite, 60)
         && isOptStrMax(data, 'linkGoogleForm', 500)
+        && isOptStrMax(data, 'googleFormId', 120)
         && data.siklusNonStaff is number && data.siklusNonStaff >= 1 && data.siklusNonStaff <= 365
         && data.siklusStaff is number && data.siklusStaff >= 1 && data.siklusStaff <= 365
         && data.hakPeriodik is number && data.hakPeriodik >= 0 && data.hakPeriodik <= 90

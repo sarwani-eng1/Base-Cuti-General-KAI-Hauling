@@ -50,6 +50,12 @@ import {
   type CreatePengajuanInput,
 } from './lib/firestoreService';
 import { DEFAULT_PENGATURAN } from './lib/pdfCoordinates';
+import {
+  createLeaveGoogleForm,
+  extractGoogleFormId,
+  fetchGoogleFormSubmissions,
+  GoogleFormsAuthError,
+} from './lib/googleFormsService';
 import { buildNotifikasiList, findDuplicatesForPengajuan } from './lib/notifikasiUtils';
 import type {
   AdminUser,
@@ -75,9 +81,22 @@ const NAV_ITEMS: { id: NavRoute; label: string; icon: typeof LayoutList }[] = [
 ];
 
 function AppShell() {
-  const { user, authReady, isAdmin, isSuperAdmin, checkingRole, authError, loginWithGoogle, logout } = useAuth();
+  const {
+    user,
+    authReady,
+    isAdmin,
+    isSuperAdmin,
+    checkingRole,
+    authError,
+    loginWithGoogle,
+    ensureGoogleFormsToken,
+    clearGoogleAccessToken,
+    logout,
+  } = useAuth();
   const [route, setRoute] = useState<NavRoute>('beranda');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [syncingGForm, setSyncingGForm] = useState(false);
+  const [creatingGForm, setCreatingGForm] = useState(false);
 
   const [publicConfig, setPublicConfig] = useState<PublicConfig>({
     siteName: 'IPR-SYR',
@@ -220,7 +239,20 @@ function AppShell() {
     );
     setPengajuanList((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
     setSelectedPengajuan(updated);
-    notify('info', `Pengajuan ${item.nik} ditolak.`);
+    notify('info', `Pengajuan ${item.nik} di-cancel.`);
+  };
+
+  const handleSetPending = async (item: PengajuanCuti, note: string) => {
+    const updated = await updateStatusPengajuan(
+      item.id,
+      'MENUNGGU',
+      user?.email || '',
+      note,
+      pengaturan
+    );
+    setPengajuanList((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setSelectedPengajuan(updated);
+    notify('info', `Status pengajuan ${item.nik} dikembalikan ke Menunggu Persetujuan.`);
   };
 
   const handleDelete = async (item: PengajuanCuti) => {
@@ -283,6 +315,134 @@ function AppShell() {
       jobsite: next.jobsite,
       linkGoogleForm: next.linkGoogleForm,
     });
+  };
+
+  const handleCreateGoogleForm = async (): Promise<boolean> => {
+    setCreatingGForm(true);
+    try {
+      let token = await ensureGoogleFormsToken();
+      let created;
+      try {
+        created = await createLeaveGoogleForm(token, pengaturan.siteName, pengaturan.jobsite);
+      } catch (err) {
+        if (err instanceof GoogleFormsAuthError) {
+          clearGoogleAccessToken();
+          token = await ensureGoogleFormsToken(true);
+          created = await createLeaveGoogleForm(token, pengaturan.siteName, pengaturan.jobsite);
+        } else {
+          throw err;
+        }
+      }
+      const nextSettings: Pengaturan = {
+        ...pengaturan,
+        linkGoogleForm: created.responderUri,
+        googleFormId: created.formId,
+      };
+      await handleSaveSettings(nextSettings);
+      notify(
+        'success',
+        'Google Form pengajuan cuti berhasil dibuat dan langsung terhubung ke tombol Isi Form Cuti!'
+      );
+      return true;
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/popup-closed-by-user') return false;
+      notify(
+        'error',
+        err instanceof Error ? err.message : 'Gagal membuat Google Form otomatis.'
+      );
+      return false;
+    } finally {
+      setCreatingGForm(false);
+    }
+  };
+
+  const handleSyncGoogleFormResponses = async () => {
+    const formId =
+      pengaturan.googleFormId?.trim() || extractGoogleFormId(pengaturan.linkGoogleForm || '');
+    if (!formId) {
+      notify(
+        'info',
+        'Google Form belum terhubung. Buka menu Pengaturan → klik "Buat Google Form Otomatis" terlebih dahulu.'
+      );
+      return;
+    }
+
+    setSyncingGForm(true);
+    try {
+      let token = await ensureGoogleFormsToken();
+      let submissions;
+      try {
+        submissions = await fetchGoogleFormSubmissions(token, formId);
+      } catch (err) {
+        if (err instanceof GoogleFormsAuthError) {
+          clearGoogleAccessToken();
+          token = await ensureGoogleFormsToken(true);
+          submissions = await fetchGoogleFormSubmissions(token, formId);
+        } else {
+          throw err;
+        }
+      }
+
+      const existingIds = new Set(
+        pengajuanList
+          .map((p) => p.googleFormResponseId?.trim())
+          .filter((v): v is string => Boolean(v))
+      );
+
+      const fresh = submissions.filter(
+        (s) => s.googleFormResponseId && !existingIds.has(s.googleFormResponseId)
+      );
+
+      if (fresh.length === 0) {
+        notify(
+          'info',
+          `Tidak ada respons Google Form baru (${submissions.length} total sudah tersinkron).`
+        );
+        return;
+      }
+
+      const createdItems: PengajuanCuti[] = [];
+      for (const input of fresh) {
+        const created = await createPengajuanCuti(input, pengaturan);
+        createdItems.push(created);
+      }
+
+      const nextList = [...createdItems, ...pengajuanList];
+      setPengajuanList(nextList);
+
+      const byNik = new Map(karyawanList.map((k) => [k.nik.trim().toLowerCase(), k]));
+      const dupeFound = createdItems.some(
+        (item) => findDuplicatesForPengajuan(item, nextList, riwayatList, byNik).length > 0
+      );
+
+      if (dupeFound) {
+        notify(
+          'error',
+          `${createdItems.length} pengajuan baru masuk (Menunggu Persetujuan), tetapi ada DOUBLE DATA — cek menu Notifikasi.`
+        );
+      } else {
+        notify(
+          'success',
+          `${createdItems.length} pengajuan baru dari Google Form berhasil masuk dengan status Menunggu Persetujuan.`
+        );
+      }
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/popup-closed-by-user') return;
+      notify(
+        'error',
+        err instanceof Error ? err.message : 'Gagal menarik respons dari Google Form.'
+      );
+    } finally {
+      setSyncingGForm(false);
+    }
   };
 
   const handleAddAdmin = async (email: string, nama: string, catatan: string) => {
@@ -472,6 +632,9 @@ function AppShell() {
               pengaturan={pengaturan}
               loading={loadingData}
               onRefresh={() => void loadAdminData()}
+              onSyncGoogleForm={() => void handleSyncGoogleFormResponses()}
+              syncingGForm={syncingGForm}
+              onOpenPengaturan={() => setRoute('pengaturan')}
               onOpenNewModal={() => {
                 setEditingPengajuan(null);
                 setShowNewModal(true);
@@ -575,6 +738,10 @@ function AppShell() {
             <PengaturanView
               pengaturan={pengaturan}
               onSavePengaturan={handleSaveSettings}
+              onCreateGoogleForm={handleCreateGoogleForm}
+              creatingGForm={creatingGForm}
+              onSyncGoogleForm={() => void handleSyncGoogleFormResponses()}
+              syncingGForm={syncingGForm}
               onNotify={notify}
             />
           )}
@@ -602,6 +769,7 @@ function AppShell() {
         onClose={() => setSelectedPengajuan(null)}
         onApprove={handleApprove}
         onReject={handleReject}
+        onSetPending={handleSetPending}
         onEdit={(item) => {
           setSelectedPengajuan(null);
           setEditingPengajuan(item);

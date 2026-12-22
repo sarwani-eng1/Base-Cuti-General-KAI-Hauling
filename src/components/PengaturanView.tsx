@@ -3,8 +3,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   Copy,
+  ExternalLink,
+  FilePlus2,
   FileUp,
   Plus,
+  RefreshCw,
   Save,
   Trash2,
 } from 'lucide-react';
@@ -27,6 +30,10 @@ import {
 interface Props {
   pengaturan: Pengaturan;
   onSavePengaturan: (next: Pengaturan) => Promise<void>;
+  onCreateGoogleForm?: () => Promise<boolean>;
+  creatingGForm?: boolean;
+  onSyncGoogleForm?: () => void;
+  syncingGForm?: boolean;
   onNotify: (kind: 'success' | 'error' | 'info', text: string) => void;
 }
 
@@ -35,11 +42,16 @@ type TabKey = 'aturan' | 'pdf' | 'uji' | 'panduan';
 export function PengaturanView({
   pengaturan,
   onSavePengaturan,
+  onCreateGoogleForm,
+  creatingGForm = false,
+  onSyncGoogleForm,
+  syncingGForm = false,
   onNotify,
 }: Props) {
   const [tab, setTab] = useState<TabKey>('aturan');
   const [draft, setDraft] = useState<Pengaturan>(pengaturan);
   const [saving, setSaving] = useState(false);
+  const [confirmCreateForm, setConfirmCreateForm] = useState(false);
 
   // Kode departemen baru
   const [newDeptName, setNewDeptName] = useState('');
@@ -201,17 +213,120 @@ export function PengaturanView({
                 />
               </div>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Link Google Form Cuti (Tombol di Beranda)
-              </label>
-              <input
-                type="url"
-                value={draft.linkGoogleForm}
-                onChange={(e) => setDraft({ ...draft, linkGoogleForm: e.target.value })}
-                placeholder="https://docs.google.com/forms/d/e/..."
-                className={`${fieldCls} font-mono text-xs`}
-              />
+            <div className="space-y-3 p-4 rounded-xl bg-karunia-50/70 border border-karunia-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold text-karunia-950">
+                    Google Form Cuti (Terhubung ke Tombol Isi Form Cuti)
+                  </h3>
+                  <p className="text-[11px] text-karunia-800/90 mt-0.5">
+                    Buat formulir otomatis berisi seluruh data cuti karyawan, langsung terhubung ke Beranda &amp; tarik respons ke Data Cuti.
+                  </p>
+                </div>
+                {onCreateGoogleForm && (
+                  <button
+                    type="button"
+                    disabled={creatingGForm}
+                    onClick={() => setConfirmCreateForm(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-karunia-700 hover:bg-karunia-800 disabled:opacity-60 rounded-lg whitespace-nowrap shrink-0"
+                  >
+                    <FilePlus2 className="w-3.5 h-3.5" />
+                    {creatingGForm ? 'Membuat Form...' : 'Buat Google Form Otomatis'}
+                  </button>
+                )}
+              </div>
+
+              {confirmCreateForm && (
+                <div className="p-3 rounded-lg bg-white border border-amber-300 text-xs text-slate-800 space-y-2.5">
+                  <p>
+                    Buat Google Form pengajuan cuti baru di akun Google Anda dan langsung hubungkan tautannya ke tombol{' '}
+                    <strong>Isi Form Cuti</strong>?{' '}
+                    {draft.googleFormId ? 'Tautan lama di aplikasi akan diganti dengan form baru (form lama di Drive tidak dihapus).' : ''}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={creatingGForm}
+                      onClick={async () => {
+                        setConfirmCreateForm(false);
+                        await onCreateGoogleForm?.();
+                      }}
+                      className="px-3 py-1.5 text-xs font-semibold text-white bg-karunia-700 hover:bg-karunia-800 disabled:opacity-50 rounded-md"
+                    >
+                      Ya, Buat Sekarang
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmCreateForm(false)}
+                      className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-md"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Link Google Form Cuti (Tombol di Beranda)
+                </label>
+                <input
+                  type="url"
+                  value={draft.linkGoogleForm}
+                  onChange={(e) => setDraft({ ...draft, linkGoogleForm: e.target.value })}
+                  placeholder="https://docs.google.com/forms/d/.../viewform"
+                  className={`${fieldCls} font-mono text-xs`}
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  ID Google Form (untuk tarik respons otomatis)
+                </label>
+                <input
+                  type="text"
+                  value={draft.googleFormId || ''}
+                  onChange={(e) => setDraft({ ...draft, googleFormId: e.target.value.trim() })}
+                  placeholder="Terisi otomatis saat membuat form baru"
+                  className={`${fieldCls} font-mono text-xs`}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {draft.linkGoogleForm && draft.linkGoogleForm.includes('/forms/d/') && (
+                  <a
+                    href={draft.linkGoogleForm}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-karunia-800 bg-white border border-karunia-200 hover:bg-karunia-50 rounded-md"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Buka Form Karyawan
+                  </a>
+                )}
+                {draft.googleFormId && (
+                  <a
+                    href={`https://docs.google.com/forms/d/${encodeURIComponent(draft.googleFormId)}/edit`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Edit di Google Forms
+                  </a>
+                )}
+                {onSyncGoogleForm && (draft.googleFormId || draft.linkGoogleForm.includes('/forms/d/')) && (
+                  <button
+                    type="button"
+                    disabled={syncingGForm}
+                    onClick={onSyncGoogleForm}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-md"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncingGForm ? 'animate-spin' : ''}`} />
+                    {syncingGForm ? 'Menarik...' : 'Tarik Respons Sekarang'}
+                  </button>
+                )}
+              </div>
             </div>
 
             <h3 className="font-display text-sm font-semibold text-slate-900 pt-3 border-t border-slate-200">

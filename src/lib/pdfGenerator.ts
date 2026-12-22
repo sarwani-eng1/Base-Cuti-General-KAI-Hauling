@@ -1,10 +1,12 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib';
-import type {
-  FieldOverlaySpec,
-  MonitoringCutiRow,
-  PdfCoordinateMap,
-  PengajuanCuti,
-  Pengaturan,
+import {
+  getApprovalChain,
+  STATUS_PENGAJUAN_LABEL,
+  type FieldOverlaySpec,
+  type MonitoringCutiRow,
+  type PdfCoordinateMap,
+  type PengajuanCuti,
+  type Pengaturan,
 } from '../types/cuti';
 import { formatIDDate, todayISO } from './dateUtils';
 import { NAMA_BULAN_ID, STATUS_MONITORING_META, type RosterMatrixResult } from './monitoringUtils';
@@ -356,7 +358,7 @@ async function buildFallbackSuratCuti(pg: PengajuanCuti, pengaturan: Pengaturan)
   drawCheckBox(page, bold, RX + 8, ry - 2, hasMelahirkan, 'Ijin Istri Melahirkan', font, 7.6);
   page.drawText(`${pg.hariIjinMelahirkan || 0} hari`, { x: RX + 122, y: ry, size: 7.6, font, color: ink });
   ry -= 15;
-  drawKV(RX, ry, colW, 92, 'Status Pengajuan', pg.status, true);
+  drawKV(RX, ry, colW, 92, 'Status Pengajuan', STATUS_PENGAJUAN_LABEL[pg.status] || pg.status, true);
 
   // ROW 2: ALASAN PERUBAHAN (Left) & TANGGAL PELAKSANAAN CUTI (Right)
   const r2Top = r1Top - r1H - 10; // 542
@@ -467,24 +469,28 @@ async function buildFallbackSuratCuti(pg: PengajuanCuti, pengaturan: Pengaturan)
   );
 
   // ROW 6: TANDA TANGAN (4 kolom kosong untuk tanda tangan asli)
+  const approval = getApprovalChain(k);
   const r6Top = r5Top - r5H - 12; // 146
-  page.drawText('Ket : Group Leader / Section Head, Wajib Memberikan Paraf', {
-    x: L,
-    y: r6Top,
-    size: 7.3,
-    font: bold,
-    color: danger,
-  });
+  page.drawText(
+    approval.isDeptHead
+      ? 'Ket : Kategori Dept Head — Approval: Deputy Project Manager, Dept Head HC & GSF, dan Project Manager'
+      : 'Ket : Group Leader / Section Head, Wajib Memberikan Paraf',
+    {
+      x: L,
+      y: r6Top,
+      size: 7.2,
+      font: bold,
+      color: approval.isDeptHead ? brandDark : danger,
+    }
+  );
 
   const sigTop = r6Top - 8; // 138
   const sigH = 82;
   const sigW = W / 4;
-  const sigCols = [
-    { top: 'Pemohon', bottom: k.name ? fitText(bold, k.name, sigW - 14, 7.2) : 'Karyawan' },
-    { top: 'Disetujui Oleh', bottom: 'Dept Head Departement' },
-    { top: 'Diketahui Oleh', bottom: 'Dept Head HC & GSF' },
-    { top: 'Diketahui Oleh', bottom: 'Project Manager' },
-  ];
+  const sigCols = approval.steps.map((step, idx) => ({
+    top: step.header,
+    bottom: idx === 0 ? fitText(bold, step.role, sigW - 14, 7.2) : step.role,
+  }));
   sigCols.forEach((c, idx) => {
     const sx = L + idx * sigW;
     page.drawRectangle({ x: sx, y: sigTop - sigH, width: sigW, height: sigH, borderColor: line, borderWidth: 0.7 });
@@ -496,8 +502,8 @@ async function buildFallbackSuratCuti(pg: PengajuanCuti, pengaturan: Pengaturan)
       thickness: 0.6,
       color: border,
     });
-    const bw = font.widthOfTextAtSize(c.bottom, 7.1);
-    page.drawText(c.bottom, { x: sx + (sigW - bw) / 2, y: sigTop - 75, size: 7.1, font, color: muted });
+    const bw = font.widthOfTextAtSize(c.bottom, 7.0);
+    page.drawText(c.bottom, { x: sx + (sigW - bw) / 2, y: sigTop - 75, size: 7.0, font, color: muted });
   });
 
   page.drawText(
@@ -670,10 +676,14 @@ async function buildFallbackSarana(pg: PengajuanCuti, pengaturan: Pengaturan): P
   page.drawText('*) Site Process', { x: L, y: spLabelY, size: 7.5, font: bold, color: ink });
   const spTop = spLabelY - 6;
   const spH = 74;
+  const approvalSarana = getApprovalChain(k);
   const spCols = [
     { h: 'Diajukan Oleh,', f: 'Karyawan' },
-    { h: 'Diketahui Oleh,', f: 'Atasan Langsung' },
-    { h: 'Diperiksa Oleh,', f: 'Dept. Head HC&GSF' },
+    {
+      h: approvalSarana.isDeptHead ? 'Disetujui Oleh,' : 'Diketahui Oleh,',
+      f: approvalSarana.isDeptHead ? 'Deputy Project Manager' : 'Atasan Langsung',
+    },
+    { h: 'Diperiksa Oleh,', f: 'Dept Head HC & GSF' },
     { h: 'Diketahui Oleh,', f: 'Project Manager' },
   ];
   const spGap = 6;

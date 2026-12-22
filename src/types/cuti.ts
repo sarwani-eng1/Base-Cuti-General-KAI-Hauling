@@ -60,6 +60,50 @@ export interface RiwayatCuti {
 }
 
 export type StatusPengajuan = 'MENUNGGU' | 'APPROVED' | 'REJECTED';
+
+export const STATUS_PENGAJUAN_LABEL: Record<StatusPengajuan, string> = {
+  MENUNGGU: 'Menunggu Persetujuan',
+  APPROVED: 'Disetujui (Approved)',
+  REJECTED: 'Cancel',
+};
+
+export function isDeptHeadCategory(
+  k?: Pick<Partial<Karyawan>, 'jobTitle' | 'level' | 'golongan'> | null
+): boolean {
+  if (!k) return false;
+  const text = `${k.jobTitle || ''} ${k.level || ''} ${k.golongan || ''}`
+    .toLowerCase()
+    .replace(/\./g, ' ')
+    .replace(/\s+/g, ' ');
+  return /\b(dept\s*head|department\s*head|dep\s*head|head\s+of\s+dept|head\s+of\s+department|depthead)\b/.test(
+    text
+  );
+}
+
+export interface ApprovalStep {
+  header: string;
+  role: string;
+}
+
+export function getApprovalChain(
+  k?: Pick<Partial<Karyawan>, 'name' | 'jobTitle' | 'level' | 'golongan'> | null
+): { isDeptHead: boolean; steps: ApprovalStep[]; labelRingkas: string } {
+  const isDeptHead = isDeptHeadCategory(k);
+  const steps: ApprovalStep[] = [
+    { header: 'Pemohon', role: k?.name?.trim() || 'Karyawan' },
+    {
+      header: 'Disetujui Oleh',
+      role: isDeptHead ? 'Deputy Project Manager' : 'Dept Head Departement',
+    },
+    { header: 'Diketahui Oleh', role: 'Dept Head HC & GSF' },
+    { header: 'Diketahui Oleh', role: 'Project Manager' },
+  ];
+  const labelRingkas = isDeptHead
+    ? 'Deputy Project Manager → Dept Head HC & GSF → Project Manager'
+    : 'Dept Head Departement → Dept Head HC & GSF → Project Manager';
+  return { isDeptHead, steps, labelRingkas };
+}
+
 export type JenisCutiItem = 'Periodik' | 'Tahunan' | 'Ijin Istri Melahirkan';
 export type JenisTiket = 'Sesuai POH' | 'Tidak Sesuai POH' | 'Pinjaman' | '';
 export type RuteTiket = 'OW' | 'VV' | '';
@@ -221,6 +265,7 @@ export interface Pengaturan {
   siteName: string;
   jobsite: string;
   linkGoogleForm: string;
+  googleFormId?: string;
   siklusNonStaff: number;
   siklusStaff: number;
   hakPeriodik: number;

@@ -179,6 +179,12 @@ export function buildMonitoringRows(
   };
 
   return rows.sort((a, b) => {
+    if (a.sumber !== b.sumber) {
+      return a.sumber === 'pengajuan' ? -1 : 1;
+    }
+    if (a.sumber === 'pengajuan' && b.sumber === 'pengajuan') {
+      return a.mulaiCuti < b.mulaiCuti ? 1 : -1;
+    }
     const pa = priority[a.statusOnsite];
     const pb = priority[b.statusOnsite];
     if (pa !== pb) return pa - pb;

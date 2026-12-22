@@ -329,6 +329,13 @@ export function PengaturanView({
       {/* TAB: TEMPLATE PDF */}
       {tab === 'pdf' && (
         <div className="space-y-6">
+          <div className="p-4 rounded-xl bg-karunia-50 border border-karunia-200 text-xs text-karunia-900 leading-relaxed">
+            <strong>Format Resmi KAI A4 aktif otomatis:</strong> Unduhan <em>Surat Permohonan Cuti</em> dan{' '}
+            <em>Form Pemesanan Sarana &amp; Tiket Pesawat</em> kini langsung menggunakan tata letak resmi PT. Karunia
+            Armada Indonesia A4 yang rapi, presisi, dan bebas tumpang tindih di semua perangkat. Template PDF lokal di
+            bawah ini disimpan sebagai arsip opsional / mode overlay kalibrasi.
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {[
               {

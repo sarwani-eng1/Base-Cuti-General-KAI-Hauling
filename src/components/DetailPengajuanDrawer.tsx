@@ -55,8 +55,8 @@ export function DetailPengajuanDrawer({
       onNotify(
         'success',
         mode === 'overlay'
-          ? 'Surat Permohonan Cuti diunduh (overlay di atas template asli).'
-          : 'Surat Permohonan Cuti diunduh (format standar A4).'
+          ? 'Surat Permohonan Cuti diunduh (overlay template).'
+          : 'Surat Permohonan Cuti diunduh (Format Resmi KAI A4).'
       );
     } catch (e) {
       onNotify('error', e instanceof Error ? e.message : 'Gagal membuat PDF Surat Cuti.');
@@ -69,8 +69,8 @@ export function DetailPengajuanDrawer({
       onNotify(
         'success',
         mode === 'overlay'
-          ? 'Form Sarana diunduh (overlay di atas template asli).'
-          : 'Form Sarana diunduh (format standar A4).'
+          ? 'Form Sarana diunduh (overlay template).'
+          : 'Form Sarana diunduh (Format Resmi KAI A4).'
       );
     } catch (e) {
       onNotify('error', e instanceof Error ? e.message : 'Gagal membuat PDF Form Sarana.');

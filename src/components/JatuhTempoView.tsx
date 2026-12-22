@@ -56,7 +56,8 @@ export function JatuhTempoView({
       });
     }
 
-    return karyawanList.map((k) => {
+    const knownNiks = new Set(karyawanList.map((k) => k.nik.trim().toLowerCase()));
+    const result = karyawanList.map((k) => {
       const key = k.nik.trim().toLowerCase();
       const base = evaluasiJatuhTempoKaryawan(k, byNik.get(key) || [], pengaturan);
       const aktifPg = (activePengajuanByNik.get(key) || []).sort((a, b) =>
@@ -67,6 +68,34 @@ export function JatuhTempoView({
         pengajuanAktif: aktifPg,
       };
     });
+
+    // Pastikan pengajuan yang NIK-nya belum ada di master karyawan tetap muncul di Jatuh Tempo
+    for (const [key, pgList] of activePengajuanByNik.entries()) {
+      if (knownNiks.has(key) || pgList.length === 0) continue;
+      const latest = pgList[0];
+      const fallbackKaryawan: Karyawan = {
+        nik: latest.nik,
+        name: latest.karyawanSnapshot?.name || latest.nik,
+        jobTitle: latest.karyawanSnapshot?.jobTitle || '',
+        department: latest.karyawanSnapshot?.department || '-',
+        section: latest.karyawanSnapshot?.section || '',
+        level: latest.karyawanSnapshot?.level || 'Non Staff',
+        golongan: latest.karyawanSnapshot?.golongan || '',
+        doh: latest.karyawanSnapshot?.doh || '',
+        poh: latest.karyawanSnapshot?.poh || '',
+        area: latest.karyawanSnapshot?.area || '',
+        phone: latest.karyawanSnapshot?.phone || '',
+        emergencyNama1: latest.karyawanSnapshot?.emergencyNama1 || '',
+        emergencyTelepon1: latest.karyawanSnapshot?.emergencyTelepon1 || '',
+      };
+      const base = evaluasiJatuhTempoKaryawan(fallbackKaryawan, byNik.get(key) || [], pengaturan);
+      result.push({
+        ...base,
+        pengajuanAktif: pgList.sort((a, b) => (a.tanggalMulaiCuti < b.tanggalMulaiCuti ? 1 : -1)),
+      });
+    }
+
+    return result;
   }, [karyawanList, riwayatList, pengajuanList, pengaturan]);
 
   const departments = useMemo(() => {
@@ -96,7 +125,10 @@ export function JatuhTempoView({
         return true;
       })
       .sort((a, b) => {
-        if (filterMode === 'DIAJUKAN') {
+        const aHas = a.pengajuanAktif.length > 0;
+        const bHas = b.pengajuanAktif.length > 0;
+        if (filterMode === 'DIAJUKAN' || (aHas !== bHas && (filterMode === 'PERLU' || filterMode === 'SEMUA'))) {
+          if (aHas !== bHas) return aHas ? -1 : 1;
           const ta = a.pengajuanAktif[0]?.tanggalMulaiCuti || '';
           const tb = b.pengajuanAktif[0]?.tanggalMulaiCuti || '';
           return ta < tb ? 1 : -1;
@@ -131,7 +163,17 @@ export function JatuhTempoView({
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 bg-white border border-slate-200 rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+      <div className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200 rounded-xl divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+        <button
+          type="button"
+          onClick={() => setFilterMode('DIAJUKAN')}
+          className="p-4 text-left hover:bg-karunia-50/60 transition-colors"
+        >
+          <div className="text-xs text-slate-500">Sudah Ada Pengajuan</div>
+          <div className="font-mono tabular-nums text-2xl font-semibold text-karunia-700 mt-1">
+            {counts.diajukan}
+          </div>
+        </button>
         <div className="p-4">
           <div className="text-xs text-slate-500">Sudah Lewat Jatuh Tempo</div>
           <div className="font-mono tabular-nums text-2xl font-semibold text-red-700 mt-1">
@@ -225,7 +267,9 @@ export function JatuhTempoView({
                   <tr
                     key={row.karyawan.nik}
                     onClick={() => onSelectKaryawan(row.karyawan.nik)}
-                    className="hover:bg-slate-50 cursor-pointer"
+                    className={`hover:bg-slate-50 cursor-pointer ${
+                      row.pengajuanAktif.length > 0 ? 'bg-karunia-50/35 border-l-4 border-l-karunia-700' : ''
+                    }`}
                   >
                     <td className="py-3 px-4">
                       <div className="font-medium text-slate-900">{row.karyawan.name}</div>
@@ -237,8 +281,12 @@ export function JatuhTempoView({
                         <span>{row.karyawan.level}</span>
                       </div>
                       {row.pengajuanAktif.length > 0 && (
-                        <div className="text-[11px] font-medium text-karunia-700 mt-1">
-                          Pengajuan masuk: {formatIDDate(row.pengajuanAktif[0].tanggalMulaiCuti)} ({row.pengajuanAktif[0].status})
+                        <div className="text-[11px] font-semibold text-karunia-700 mt-1">
+                          Pengajuan masuk: {formatIDDate(row.pengajuanAktif[0].tanggalMulaiCuti)}
+                          {row.pengajuanAktif[0].tanggalAktif
+                            ? ` → Onsite ${formatIDDate(row.pengajuanAktif[0].tanggalAktif)}`
+                            : ''}{' '}
+                          ({row.pengajuanAktif[0].status})
                           {row.pengajuanAktif.length > 1 ? ` · +${row.pengajuanAktif.length - 1} lainnya` : ''}
                         </div>
                       )}

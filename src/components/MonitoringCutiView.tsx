@@ -25,7 +25,7 @@ interface Props {
   onNotify: (kind: 'success' | 'error' | 'info', text: string) => void;
 }
 
-type FilterMode = 'AKTIF' | 'MUNDUR' | 'SEDANG_CUTI' | 'SELESAI' | 'SEMUA';
+type FilterMode = 'SEMUA' | 'PENGAJUAN' | 'AKTIF' | 'MUNDUR' | 'SEDANG_CUTI' | 'SELESAI';
 
 export function MonitoringCutiView({
   karyawanList,
@@ -60,11 +60,13 @@ export function MonitoringCutiView({
   }, [rows]);
 
   const counts = useMemo(() => {
+    let pengajuan = 0;
     let mundur = 0;
     let hariIni = 0;
     let sedangCuti = 0;
     let sesuaiJadwal = 0;
     for (const r of rows) {
+      if (r.sumber === 'pengajuan') pengajuan += 1;
       if (r.statusOnsite === 'MUNDUR_ONSITE' || r.statusOnsite === 'ONSITE_MUNDUR') mundur += 1;
       if (r.statusOnsite === 'WAJIB_HARI_INI') hariIni += 1;
       if (r.statusOnsite === 'SEDANG_CUTI') sedangCuti += 1;
@@ -72,14 +74,16 @@ export function MonitoringCutiView({
         sesuaiJadwal += 1;
       }
     }
-    return { total: rows.length, mundur, hariIni, sedangCuti, sesuaiJadwal };
+    return { total: rows.length, pengajuan, mundur, hariIni, sedangCuti, sesuaiJadwal };
   }, [rows]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
       if (deptFilter !== 'ALL' && r.department !== deptFilter) return false;
-      if (filterMode === 'AKTIF') {
+      if (filterMode === 'PENGAJUAN') {
+        if (r.sumber !== 'pengajuan') return false;
+      } else if (filterMode === 'AKTIF') {
         if (!['SEDANG_CUTI', 'WAJIB_HARI_INI', 'MUNDUR_ONSITE', 'BELUM_CUTI'].includes(r.statusOnsite)) {
           return false;
         }
@@ -160,7 +164,19 @@ export function MonitoringCutiView({
       </div>
 
       {/* Ringkasan KPI flat */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-slate-200 rounded-xl divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+      <div className="grid grid-cols-2 lg:grid-cols-5 bg-white border border-slate-200 rounded-xl divide-y lg:divide-y-0 lg:divide-x divide-slate-200 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setFilterMode('PENGAJUAN')}
+          className={`p-4 text-left transition-colors ${
+            filterMode === 'PENGAJUAN' ? 'bg-karunia-50/70' : 'hover:bg-slate-50'
+          }`}
+        >
+          <div className="text-xs text-slate-500">Pengajuan Sistem</div>
+          <div className="font-mono tabular-nums text-2xl font-semibold text-karunia-700 mt-1">
+            {counts.pengajuan}
+          </div>
+        </button>
         <div className="p-4">
           <div className="text-xs text-slate-500">Sedang Cuti (Countdown)</div>
           <div className="font-mono tabular-nums text-2xl font-semibold text-karunia-700 mt-1">
@@ -192,6 +208,7 @@ export function MonitoringCutiView({
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto thin-scroll w-full lg:w-fit">
             {[
               { id: 'SEMUA', label: 'Semua' },
+              { id: 'PENGAJUAN', label: `Pengajuan Sistem (${counts.pengajuan})` },
               { id: 'AKTIF', label: 'Aktif / Berjalan' },
               { id: 'SEDANG_CUTI', label: 'Remind Onsite' },
               { id: 'MUNDUR', label: 'Mundur Onsite' },
@@ -259,8 +276,17 @@ export function MonitoringCutiView({
                   const meta = STATUS_MONITORING_META[row.statusOnsite];
                   const isEditing = editingRowId === row.id;
 
+                  const isSystem = row.sumber === 'pengajuan';
+
                   return (
-                    <tr key={row.id} className="hover:bg-slate-50">
+                    <tr
+                      key={row.id}
+                      className={
+                        isSystem
+                          ? 'bg-karunia-50/35 border-l-4 border-l-karunia-700 hover:bg-karunia-50/60'
+                          : 'hover:bg-slate-50'
+                      }
+                    >
                       <td className="py-3 px-4 align-top">
                         <button
                           type="button"
@@ -277,6 +303,12 @@ export function MonitoringCutiView({
                           <span>{row.department}</span>
                           <span aria-hidden="true"> · </span>
                           <span className="font-mono">{row.nomorSurat}</span>
+                          {isSystem && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <span className="font-semibold text-karunia-700">SISTEM</span>
+                            </>
+                          )}
                           {row.statusPengajuan === 'MENUNGGU' && (
                             <>
                               <span aria-hidden="true"> · </span>

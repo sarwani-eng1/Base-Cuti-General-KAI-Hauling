@@ -144,84 +144,21 @@ service cloud.firestore {
         && data.importedAt is timestamp;
     }
 
-    function isValidPengajuanKeys(data) {
+    function isValidPengajuanCuti(data) {
       return data.keys().hasAll([
           'nik', 'tanggalPengajuan', 'status', 'sumber', 'jenisCuti',
           'tanggalMulaiCuti', 'totalHari', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'nomorSurat', 'urutanNomor', 'tahunNomor', 'tanggalPengajuan', 'status', 'sumber',
-          'nik', 'nikDitemukan', 'karyawanSnapshot', 'nikPengganti', 'penggantiDitemukan', 'penggantiSnapshot',
-          'jenisCuti', 'tanggalMulaiCuti', 'hariPeriodik', 'hariTahunan', 'hariIjinMelahirkan',
-          'hariPerjalanan', 'totalHari', 'tanggalAktif', 'alasanPerubahan', 'lokasiTujuan',
-          'transportasi', 'fasilitasRumah', 'alamatSaatCuti', 'telpSaatCuti', 'kepentingan',
-          'tanggalPemesananTiket', 'tanggalBerangkat', 'jurusan', 'jenisTiket', 'ruteTiket',
-          'plafonTiket', 'saranaBerangkat', 'saranaKembali', 'kalkulasi', 'peringatan',
-          'googleFormResponseId', 'catatanAdmin', 'aktualOnsite', 'catatanOnsite', 'kodeUnduh',
-          'disetujuiOleh', 'disetujuiPada', 'createdAt', 'updatedAt'
-        ]);
-    }
-
-    function isValidPengajuanCore(data) {
-      return isStrMax(data.nik, 40)
-        && isStrMax(data.tanggalPengajuan, 10)
+        && data.keys().size() <= 60
+        && data.nik is string && data.nik.size() >= 1 && data.nik.size() <= 40
+        && data.tanggalPengajuan is string && data.tanggalPengajuan.size() <= 10
+        && data.tanggalMulaiCuti is string && data.tanggalMulaiCuti.size() <= 10
         && data.status in ['MENUNGGU', 'APPROVED', 'REJECTED']
         && data.sumber in ['google_form', 'manual_admin']
-        && data.jenisCuti is list
-        && data.jenisCuti.size() >= 1
-        && data.jenisCuti.size() <= 5
-        && isStrMax(data.tanggalMulaiCuti, 10)
-        && data.totalHari is number
-        && data.totalHari >= 0
-        && data.totalHari <= 366
+        && data.jenisCuti is list && data.jenisCuti.size() >= 1 && data.jenisCuti.size() <= 5
+        && data.totalHari is number && data.totalHari >= 0 && data.totalHari <= 366
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
-    }
-
-    function isValidPengajuanDetails(data) {
-      return isOptStrMax(data, 'nomorSurat', 80)
-        && isOptNum(data, 'urutanNomor')
-        && isOptNum(data, 'tahunNomor')
-        && isOptBool(data, 'nikDitemukan')
-        && isOptMap(data, 'karyawanSnapshot')
-        && isOptStrMax(data, 'nikPengganti', 40)
-        && isOptBool(data, 'penggantiDitemukan')
-        && isOptMap(data, 'penggantiSnapshot')
-        && isOptNum(data, 'hariPeriodik')
-        && isOptNum(data, 'hariTahunan')
-        && isOptNum(data, 'hariIjinMelahirkan')
-        && isOptNum(data, 'hariPerjalanan')
-        && isOptStrMax(data, 'tanggalAktif', 10)
-        && isOptStrMax(data, 'alasanPerubahan', 500)
-        && isOptStrMax(data, 'lokasiTujuan', 160)
-        && isOptStrMax(data, 'transportasi', 100)
-        && (!('fasilitasRumah' in data) || data.fasilitasRumah in ['Ya', 'Tidak', ''])
-        && isOptStrMax(data, 'alamatSaatCuti', 300)
-        && isOptStrMax(data, 'telpSaatCuti', 40)
-        && isOptStrMax(data, 'kepentingan', 200)
-        && isOptStrMax(data, 'tanggalPemesananTiket', 10)
-        && isOptStrMax(data, 'tanggalBerangkat', 10)
-        && isOptStrMax(data, 'jurusan', 160)
-        && isOptStrMax(data, 'jenisTiket', 40)
-        && (!('ruteTiket' in data) || data.ruteTiket in ['OW', 'VV', ''])
-        && isOptStrMax(data, 'plafonTiket', 80)
-        && isOptMap(data, 'saranaBerangkat')
-        && isOptMap(data, 'saranaKembali')
-        && isOptMap(data, 'kalkulasi')
-        && (!('peringatan' in data) || (data.peringatan is list && data.peringatan.size() <= 20))
-        && isOptStrMax(data, 'googleFormResponseId', 120)
-        && isOptStrMax(data, 'catatanAdmin', 500)
-        && isOptStrMax(data, 'aktualOnsite', 10)
-        && isOptStrMax(data, 'catatanOnsite', 300)
-        && isOptStrMax(data, 'kodeUnduh', 120)
-        && isOptStrMax(data, 'disetujuiOleh', 128)
-        && isOptStrMax(data, 'disetujuiPada', 30);
-    }
-
-    function isValidPengajuanCuti(data) {
-      return isValidPengajuanKeys(data)
-        && isValidPengajuanCore(data)
-        && isValidPengajuanDetails(data);
     }
 
     function isValidDokumenSiapUnduh(data) {
